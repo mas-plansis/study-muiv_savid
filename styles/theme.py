@@ -1,0 +1,18 @@
+"""Определяем цвета и шрифты интерфейса."""
+
+# Фон и разделители
+CHART_BACKGROUND = "#FFFFFF"
+HEADER_BACKGROUND = "#1D1D1E"
+WINDOW_BACKGROUND = "#202022"
+PANEL_BACKGROUND = "#303032"
+DIVIDER_COLOR = "#49494B"
+
+# Текст и значки
+PRIMARY_TEXT = "#EEEEEF"
+SECONDARY_TEXT = "#C7CBD0"
+WHITE_TEXT = "#FFFFFF"
+ACCENT_COLOR = "#99CBFF"
+
+# Шрифты интерфейса
+FONT_FAMILY = "Arial"
+BODY_FONT = (FONT_FAMILY, -17)

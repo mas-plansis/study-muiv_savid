@@ -1,0 +1,36 @@
+name: savid-tests
+services:
+  linux:
+    build:
+      context: .
+      dockerfile: tests/Dockerfile
+    network_mode: none
+    working_dir: /workspace/dev
+    volumes:
+      - .:/workspace/dev:ro
+    environment:
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      MPLCONFIGDIR: /tmp/matplotlib
+      HOME: /tmp
+    user: "1000:1000"
+    init: true
+    command: ["sh", "/workspace/dev/tests/run-linux.sh"]
+  wine:
+    profiles: ["wine"]
+    platform: linux/amd64
+    build:
+      context: .
+      platforms: [linux/amd64]
+      dockerfile: tests/Wine.Dockerfile
+    network_mode: none
+    working_dir: /workspace/dev
+    volumes:
+      - .:/workspace/dev:ro
+    environment:
+      PYTHONUTF8: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      HOME: /tmp
+    user: "1000:1000"
+    init: true
+    command: ["sh", "/workspace/dev/tests/run-wine.sh"]

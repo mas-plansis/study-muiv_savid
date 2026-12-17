@@ -3,6 +3,7 @@
 import csv
 from io import StringIO
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import pandas
 
@@ -65,9 +66,7 @@ def load_dataset(path: Path = config.DATA_FILE) -> pandas.DataFrame:
         index_column = 0
 
     # Сохраняем исходную запись значений до проверки чисел и дат.
-    schema_columns = (
-        schema.NUMERIC_COLUMNS | schema.CATEGORICAL_COLUMNS | schema.DATE_COLUMNS
-    )
+    schema_columns = schema.NUMERIC_COLUMNS | schema.CATEGORICAL_COLUMNS | schema.DATE_COLUMNS
     table = pandas.read_csv(
         path,
         encoding=config.DATA_ENCODING,
@@ -160,10 +159,25 @@ def build_report(table: pandas.DataFrame) -> str:
     return report_buffer.getvalue()
 
 
+def save_report(report: str, destination: Path) -> None:
+    """Заменяем отчёт только после успешной записи и закрытия временного файла."""
+    temporary_path = None
+    try:
+        with NamedTemporaryFile(
+            mode="w", encoding=config.REPORT_ENCODING, dir=destination.parent, delete=False
+        ) as output:
+            temporary_path = Path(output.name)
+            output.write(report)
+        temporary_path.replace(destination)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+
 def main() -> None:
     """Записываем отчёт в файл и выводим его в консоль."""
     report = build_report(df)
-    config.REPORT_FILE.write_text(report, encoding=config.REPORT_ENCODING)
+    save_report(report, config.REPORT_FILE)
     print(report, end="")
 
 
@@ -177,5 +191,5 @@ except (OSError, ValueError, csv.Error) as error:
 if __name__ == "__main__":
     try:
         main()
-    except OSError as error:
+    except (OSError, UnicodeError) as error:
         raise SystemExit(f"Ошибка вывода отчёта: {error}") from error
