@@ -9,7 +9,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import data_scatter
+import data_visual
 
 
 @unittest.skipUnless(sys.platform == "win32", "Требуется Windows-сборка Python")
@@ -18,7 +18,7 @@ class WindowsWindowTests(unittest.TestCase):
         self.window = tkinter.Tk()
         self.window.withdraw()
         self.addCleanup(self.window.destroy)
-        self.application = data_scatter.ScatterApp(self.window, data_scatter.dataset.df)
+        self.application = data_visual.SavidApp(self.window, data_visual.dataset.df)
         self.window.geometry("1100x690+40+40")
         self.window.deiconify()
         self.window.update()

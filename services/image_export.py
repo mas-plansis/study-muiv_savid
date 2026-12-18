@@ -16,6 +16,7 @@ def graph_path() -> Path:
 
 def save_png(image: Image.Image, destination: Path, *, overwrite: bool = False) -> None:
     """Записываем изображение целиком до замены файла назначения."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = None
     try:
         with NamedTemporaryFile(dir=destination.parent, delete=False) as temporary_file:

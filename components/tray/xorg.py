@@ -1,7 +1,7 @@
 """Принимаем щелчки по значку в панели X11."""
 
 from pystray._xorg import Icon
-from Xlib import X
+from Xlib.X import ButtonPressMask
 
 
 class XorgIcon(Icon):
@@ -9,5 +9,5 @@ class XorgIcon(Icon):
         # В pystray 0.19.5 обработчик ButtonPress есть, но маска окна его не включает.
         window = super()._create_window()
         mask = window.get_attributes().your_event_mask
-        window.change_attributes(event_mask=mask | X.ButtonPressMask)
+        window.change_attributes(event_mask=mask | ButtonPressMask)
         return window

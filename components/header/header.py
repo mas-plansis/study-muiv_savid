@@ -13,7 +13,7 @@ from . import native, styles
 class Header(tkinter.Frame):
     """Перемещаем окно за свободную область шапки и её подпись."""
 
-    def __init__(self, window):
+    def __init__(self, window, *, close_only=False):
         super().__init__(window, bg=theme.HEADER_BACKGROUND, height=styles.HEADER_HEIGHT)
         self.window = window
         self.drag_origin = None
@@ -29,9 +29,10 @@ class Header(tkinter.Frame):
             raise ValueError(f"Не удалось открыть {config.LOGO_FILE.name}: {error}") from error
 
         self.close_button = self.add_control(styles.CLOSE, window.destroy)
-        self.maximize_button = self.add_control(styles.MAXIMIZE, self.toggle_size)
-        self.minimize_button = self.add_control(styles.CONTROL, window.iconify)
-        self.draw_controls()
+        if not close_only:
+            self.maximize_button = self.add_control(styles.MAXIMIZE, self.toggle_size)
+            self.minimize_button = self.add_control(styles.CONTROL, window.iconify)
+        self.draw_controls(close_only)
 
         logo = label(self, "")
         logo.configure(image=self.logo)
@@ -42,8 +43,10 @@ class Header(tkinter.Frame):
             widget.bind("<ButtonPress-1>", self.start_drag)
             widget.bind("<B1-Motion>", self.drag)
             widget.bind("<ButtonRelease-1>", self.stop_drag)
-            widget.bind("<Double-Button-1>", self.start_double_click)
-        window.bind("<Configure>", self.sync_state, add="+")
+            if not close_only:
+                widget.bind("<Double-Button-1>", self.start_double_click)
+        if not close_only:
+            window.bind("<Configure>", self.sync_state, add="+")
 
     def add_control(self, style, action):
         button = ActionButton(self, action, style=style)
@@ -51,7 +54,7 @@ class Header(tkinter.Frame):
         button.pack(side="right")
         return button
 
-    def draw_controls(self):
+    def draw_controls(self, close_only):
         """Рисуем значки по центру кнопок."""
         center = styles.CONTROL.width // 2
         middle = styles.HEADER_HEIGHT // 2
@@ -59,9 +62,11 @@ class Header(tkinter.Frame):
         left, right = center - radius, center + radius
         top, bottom = middle - radius, middle + radius
         color = styles.CONTROL.text
-        self.minimize_button.create_line(left, middle, right, middle, fill=color)
         self.close_button.create_line(left, top, right, bottom, fill=color)
         self.close_button.create_line(left, bottom, right, top, fill=color)
+        if close_only:
+            return
+        self.minimize_button.create_line(left, middle, right, middle, fill=color)
         self.maximize_bounds = (left, top, right, bottom)
         self.draw_maximize()
 
@@ -155,11 +160,11 @@ class Header(tkinter.Frame):
             self.toggle_size()
 
 
-def configure_header(window):
+def configure_header(window, *, close_only=False):
     """Настраиваем заголовок окна и значок приложения."""
     window.title(f"{config.APPLICATION_NAME} | {config.APPLICATION_FULL_NAME}")
     native.configure_frame(window)
-    header = Header(window)
+    header = Header(window, close_only=close_only)
     if window.tk.call("tk", "windowingsystem") in ("win32", "x11"):
         icon = svg_image(window, header.logo_source, styles.WINDOW_ICON_WIDTH)
         window.iconphoto(True, icon)

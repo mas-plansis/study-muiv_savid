@@ -21,8 +21,15 @@ CATEGORICAL_COLUMNS = {
 DATE_COLUMNS = {"order_date"}
 DATE_FORMAT = "%Y-%m-%d"
 
-# Подписи числовых признаков
+REQUIRED_COLUMNS = NUMERIC_COLUMNS | CATEGORICAL_COLUMNS | DATE_COLUMNS
+
+# Подписи признаков
 COLUMN_LABELS = {
+    "order_status": "Статус заказа",
+    "customer": "Покупатель",
+    "order_date": "Дата заказа",
+    "product_category": "Категория товара",
+    "product_sub_category": "Подкатегория товара",
     "order_quantity": "Количество товара",
     "sales": "Сумма продаж",
     "discount": "Доля скидки",

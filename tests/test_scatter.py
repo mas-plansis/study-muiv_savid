@@ -14,7 +14,9 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pandas
 
+import config
 import data_scatter
+import data_visual
 from charts import scatter
 from components.axis_selector import styles as axis_selector_styles
 from components.header import native
@@ -54,7 +56,7 @@ class ScatterTests(unittest.TestCase):
         self.addCleanup(self.window.destroy)
         self.callback_errors = []
         self.window.report_callback_exception = self.record_callback_error
-        self.application = data_scatter.ScatterApp(self.window, data_scatter.dataset.df)
+        self.application = data_visual.SavidApp(self.window, data_visual.dataset.df)
         self.window.update()
         self.application.update_chart()
         self.window.update()
@@ -77,9 +79,9 @@ class ScatterTests(unittest.TestCase):
         hover = button.background_image.get(15, 15)
         button.event_generate("<ButtonPress-1>", x=10, y=10)
         self.assertNotEqual(button.background_image.get(15, 15), hover)
-        self.assertEqual(application.vertical_column, "sales")
+        self.assertEqual(application.y_axis, "sales")
         button.event_generate("<ButtonRelease-1>", x=-1, y=10)
-        self.assertEqual(application.vertical_column, "sales")
+        self.assertEqual(application.y_axis, "sales")
         button.event_generate("<FocusOut>")
         button.event_generate("<FocusIn>")
         self.assertEqual(
@@ -88,7 +90,7 @@ class ScatterTests(unittest.TestCase):
         self.click(button)
         button.event_generate("<Leave>")
         self.assertIs(button.style, axis_selector_styles.SELECTED_COLUMN_BUTTON)
-        self.assertEqual(application.vertical_column, "discount")
+        self.assertEqual(application.y_axis, "discount")
 
     def test_disabled_style(self):
         for style in (
@@ -121,20 +123,28 @@ class ScatterTests(unittest.TestCase):
         self.assertEqual(bounds(header.close_button), (1390, 0, 48, 36))
         self.assertEqual(bounds(header.maximize_button), (1342, 0, 48, 36))
         self.assertEqual(bounds(header.minimize_button), (1294, 0, 48, 36))
-        self.assertEqual(bounds(application.canvas), (311, 110, 1105, 552))
+        self.assertEqual(bounds(application.canvas), (311, 110, 1105, 497))
         self.assertEqual(bounds(application.toolbar.save_button), (308, 44, 187, 36))
-        self.assertEqual(bounds(application.horizontal_selector), (289, 686, 1149, 160))
+        self.assertEqual(bounds(application.horizontal_selector), (289, 631, 1149, 215))
         self.assertEqual(bounds(application.vertical_selector), (0, 36, 287, 595))
         for index, name in enumerate(application.column_names):
             horizontal = application.horizontal_selector.buttons[name]
             vertical = application.vertical_selector.buttons[name]
-            self.assertEqual(bounds(horizontal), (303 + 282 * index, 761, 272, 48))
-            self.assertEqual(bounds(vertical), (9, 108 + 61 * index, 268, 48))
+            row, col = divmod(index, 3)
+            left, top, width, height = bounds(horizontal)
+            self.assertEqual(left, 303 + 376 * col)
+            self.assertAlmostEqual(top, 694 + 49 * row, delta=1)
+            self.assertEqual(width, 366)
+            self.assertAlmostEqual(height, 43, delta=1)
+            left, top, width, height = bounds(vertical)
+            self.assertEqual((left, width), (9, 268))
+            self.assertAlmostEqual(top, 99 + index * 527 / 9, delta=1)
+            self.assertAlmostEqual(height, 53, delta=1)
             for button in (horizontal, vertical):
                 self.assertEqual(button["cursor"], "arrow")
-                self.assertEqual(button.coords(button.find_all()[1]), [25.0, 24.0])
-        self.assertEqual(len(application.horizontal_selector.dividers), 3)
-        self.assertFalse(application.horizontal_selector.dividers[1].winfo_ismapped())
+                self.assertEqual(
+                    button.coords(button.find_all()[1]), [25, button.winfo_height() // 2]
+                )
 
     def test_header_drag_after_click(self):
         header = self.application.header
@@ -193,8 +203,8 @@ class ScatterTests(unittest.TestCase):
         application = self.application
         for button in (
             application.toolbar.save_button,
-            application.horizontal_selector.buttons[application.horizontal_column],
-            application.vertical_selector.buttons[application.vertical_column],
+            application.horizontal_selector.buttons[application.x_axis],
+            application.vertical_selector.buttons[application.y_axis],
         ):
             background = button.background_image
             width = button.winfo_width()
@@ -209,33 +219,37 @@ class ScatterTests(unittest.TestCase):
     def test_axis_buttons(self):
         application = self.application
         columns = ["order_quantity", "sales", "discount", "discount_value"]
-        self.assertEqual(list(application.horizontal_selector.buttons), columns)
-        self.assertEqual(list(application.vertical_selector.buttons), columns)
-        self.assertEqual(application.horizontal_column, columns[0])
-        self.assertEqual(application.vertical_column, columns[1])
-        for horizontal_column in columns:
-            self.click(application.horizontal_selector.buttons[horizontal_column])
-            for vertical_column in columns:
-                self.click(application.vertical_selector.buttons[vertical_column])
+        self.assertEqual(
+            list(application.horizontal_selector.buttons), list(application.table.columns)
+        )
+        self.assertEqual(
+            list(application.vertical_selector.buttons), list(application.table.columns)
+        )
+        self.assertEqual(application.x_axis, columns[0])
+        self.assertEqual(application.y_axis, columns[1])
+        for x_axis in columns:
+            self.click(application.horizontal_selector.buttons[x_axis])
+            for y_axis in columns:
+                self.click(application.vertical_selector.buttons[y_axis])
                 self.window.update()
-                self.assertEqual(application.horizontal_column, horizontal_column)
-                self.assertEqual(application.vertical_column, vertical_column)
+                self.assertEqual(application.x_axis, x_axis)
+                self.assertEqual(application.y_axis, y_axis)
                 self.assertIsNotNone(application.canvas.current_image)
-                expected_image = scatter.render_chart(
+                expected_image = data_visual.visual.render_chart(
                     application.table,
-                    horizontal_column,
-                    vertical_column,
+                    x_axis,
+                    y_axis,
+                    "histogram" if x_axis == y_axis else "scatter",
+                    "YlOrRd",
                     application.canvas.winfo_width(),
                     application.canvas.winfo_height(),
                 )
                 self.assertEqual(
                     application.canvas.current_image.tobytes(), expected_image.tobytes()
                 )
-                horizontal, vertical = scatter.prepare_pairs(
-                    application.table, horizontal_column, vertical_column
-                )
+                horizontal, vertical = scatter.prepare_pairs(application.table, x_axis, y_axis)
                 self.assertEqual(len(horizontal), 2750)
-                if horizontal_column == vertical_column:
+                if x_axis == y_axis:
                     self.assertTrue(horizontal.equals(vertical))
         self.assertEqual(len(application.canvas.find_all()), 2)
 
@@ -283,12 +297,12 @@ class ScatterTests(unittest.TestCase):
         application = self.application
         with (
             TemporaryDirectory() as directory,
-            patch.object(data_scatter.config, "GRAPH_DIRECTORY", Path(directory)),
+            patch.object(config, "GRAPH_DIRECTORY", Path(directory) / "output"),
             patch.object(image_export, "datetime") as clock,
         ):
             clock.now.return_value = datetime(2026, 12, 16, 9, 5, 2)
             self.click(application.toolbar.save_button)
-            saved_file = Path(directory) / "graph09_05_02.png"
+            saved_file = Path(directory) / "output" / "graph09_05_02.png"
             with Image.open(saved_file) as graph:
                 self.assertEqual(graph.format, "PNG")
                 self.assertEqual(graph.tobytes(), application.canvas.current_image.tobytes())
@@ -296,7 +310,7 @@ class ScatterTests(unittest.TestCase):
                 application.save_graph()
                 confirm.assert_called_once()
             with (
-                patch.object(data_scatter.config, "GRAPH_DIRECTORY", Path(directory) / "missing"),
+                patch.object(config, "GRAPH_DIRECTORY", saved_file),
                 patch.object(data_scatter.messagebox, "showerror") as warning,
             ):
                 application.save_graph()
@@ -368,6 +382,24 @@ class ExportTests(unittest.TestCase):
                 image_export.save_png(image, destination, overwrite=True)
             self.assertEqual(destination.read_bytes(), previous_graph)
             self.assertEqual(list(Path(directory).iterdir()), [destination])
+
+
+class PrimaryVisualizationTests(unittest.TestCase):
+    def test_numeric_axes_and_diagonal(self):
+        """Проверяем самостоятельную работу задания 2 с общими компонентами."""
+        window = tkinter.Tk()
+        self.addCleanup(window.destroy)
+        app = data_scatter.ScatterApp(window, data_scatter.dataset.df)
+        window.geometry("1438x861")
+        window.update()
+        columns = ["order_quantity", "sales", "discount", "discount_value"]
+        for selector in (app.horizontal_selector, app.vertical_selector):
+            self.assertEqual(list(selector.buttons), columns)
+        self.assertEqual(len(app.horizontal_selector.dividers), 3)
+        self.assertEqual(app.canvas.current_image.size, (1105, 552))
+        app.select_axis("Y", "order_quantity")
+        expected = scatter.render_chart(app.table, "order_quantity", "order_quantity", 1105, 552)
+        self.assertTrue(app.canvas.current_image.tobytes() == expected.tobytes())
 
 
 if __name__ == "__main__":

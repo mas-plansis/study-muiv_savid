@@ -10,6 +10,16 @@ from tempfile import TemporaryDirectory
 PROJECT_DIRECTORY = Path(__file__).resolve().parents[1]
 
 
+HEADER = (
+    "customer,sales,order_date,order_status,order_quantity,discount,"
+    "discount_value,product_category,product_sub_category"
+)
+
+
+def order(customer="Buyer", sales="100", date="2026-01-15"):
+    return f"{customer},{sales},{date},Pending,2,0.2,20,Office,Paper\n"
+
+
 class DatasetTests(unittest.TestCase):
     def setUp(self):
         temporary_directory = TemporaryDirectory()
@@ -18,7 +28,7 @@ class DatasetTests(unittest.TestCase):
         for file_name in ("dataset.py", "config.py", "schema.py"):
             shutil.copy(PROJECT_DIRECTORY / file_name, self.directory)
         self.data_file = self.directory / "dataset.csv"
-        self.report_file = self.directory / "report.txt"
+        self.report_file = self.directory / "output" / "report.txt"
 
     def run_module(self, csv_text):
         self.data_file.write_text(csv_text, encoding="utf-8")
@@ -30,21 +40,23 @@ class DatasetTests(unittest.TestCase):
         )
 
     def test_silent_import(self):
-        self.data_file.write_text("sales,discount\n100,0.2\n", encoding="utf-8")
+        self.data_file.write_text(HEADER + "\n" + order(), encoding="utf-8")
         result = subprocess.run(
-            [sys.executable, "-B", "-c", "import dataset; assert dataset.df.shape == (1, 2)"],
+            [sys.executable, "-B", "-c", "import dataset; assert dataset.df.shape == (1, 9)"],
             cwd=self.directory,
             capture_output=True,
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, b"")
-        self.assertFalse(self.report_file.exists())
+        self.assertFalse(self.report_file.parent.exists())
+        self.assertFalse((self.directory / "report.txt").exists())
 
     def test_failed_write_preserves_report(self):
-        self.data_file.write_text("sales\n100\n", encoding="utf-8")
+        self.data_file.write_text(HEADER + "\n" + order(), encoding="utf-8")
+        self.report_file.parent.mkdir()
         self.report_file.write_bytes(b"previous")
-        before = set(self.directory.iterdir())
+        before = set(self.report_file.parent.iterdir())
         result = subprocess.run(
             [
                 sys.executable,
@@ -59,11 +71,14 @@ class DatasetTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(b"UnicodeEncodeError", result.stderr)
         self.assertEqual(self.report_file.read_bytes(), b"previous")
-        self.assertEqual(set(self.directory.iterdir()), before)
+        self.assertEqual(set(self.report_file.parent.iterdir()), before)
 
     def test_category_labels(self):
-        result = self.run_module("customer,sales\n001,1\n1,2\nNA,3\nNULL,4\n,5\n")
+        result = self.run_module(
+            HEADER + "\n" + "".join(order(label) for label in ("001", "1", "NA", "NULL", ""))
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.directory / "report.txt").exists())
         self.assertEqual(result.stdout, self.report_file.read_bytes())
         report = self.report_file.read_text(encoding="utf-8")
         categories = report.split("\nКатегориальные признаки\n")[1]
@@ -72,17 +87,44 @@ class DatasetTests(unittest.TestCase):
         self.assertRegex(report, r"(?m)^customer\s+1$")
 
     def test_invalid_numbers_preserve_report(self):
+        self.report_file.parent.mkdir()
         self.report_file.write_bytes(b"previous")
         for invalid_number in ("inf", "-inf", "NaN", "True", "False"):
             with self.subTest(value=invalid_number):
-                result = self.run_module(f"sales\n{invalid_number}\n")
+                result = self.run_module(HEADER + "\n" + order(sales=invalid_number))
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Строка 2", result.stderr.decode("utf-8"))
                 self.assertEqual(self.report_file.read_bytes(), b"previous")
 
     def test_multiline_record(self):
-        result = self.run_module('customer,sales\n"first\nsecond",1\nthird,bad\n')
+        result = self.run_module(HEADER + "\n" + order('"first\nsecond"') + order(sales="bad"))
         self.assertIn("Строка 4", result.stderr.decode("utf-8"))
+
+    def test_missing_columns_preserve_report(self):
+        self.report_file.parent.mkdir()
+        self.report_file.write_bytes(b"previous")
+        header = HEADER.replace("sales", "total").replace("customer", "buyer")
+        result = self.run_module(header + "\n" + order())
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "Не хватает обязательных столбцов: «Покупатель», «Сумма продаж».",
+            result.stderr.decode(),
+        )
+        self.assertEqual(self.report_file.read_bytes(), b"previous")
+
+    def test_index_and_extra_column(self):
+        result = self.run_module(",extra," + HEADER + "\n10,abc," + order())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Таблица признаков: (1, 10)", result.stdout.decode())
+        self.assertIn("extra", result.stdout.decode())
+
+    def test_invalid_date(self):
+        result = self.run_module(HEADER + "\n" + order(date="2026-02-30"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "Строка 2. В столбце «Дата заказа» ожидается дата в формате ГГГГ-ММ-ДД.",
+            result.stderr.decode(),
+        )
 
     def test_invalid_headers(self):
         for header in ("", ",,", "sales,sales", "sales, sales", "sales;customer"):

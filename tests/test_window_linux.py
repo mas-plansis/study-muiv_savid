@@ -95,8 +95,8 @@ class WindowTests(unittest.TestCase):
                 sys.executable,
                 "-c",
                 (
-                    "import sys, config, data_scatter; from pathlib import Path; "
-                    "config.GRAPH_DIRECTORY = Path(sys.argv[1]); data_scatter.main()"
+                    "import sys, config, data_visual; from pathlib import Path; "
+                    "config.GRAPH_DIRECTORY = Path(sys.argv[1]); data_visual.main()"
                 ),
                 str(directory),
             ],
@@ -118,11 +118,11 @@ class WindowTests(unittest.TestCase):
         left, top, width, height = self.geometry()
         self.drag(left + 480, top + 18, 30, 20)
         self.wait_for(lambda: self.geometry()[0] > left)
-        self.click(105, 235)
+        self.click(105, 301)
         self.click(380, 62)
         self.wait_for(lambda: bool(list(directory.glob("graph*.png"))))
         with Image.open(next(directory.glob("graph*.png"))) as graph:
-            self.assertEqual(graph.size, (width - 333, height - 309))
+            self.assertEqual(graph.size, (width - 333, height - 364))
             graph.verify()
         self.click_header_button(72)
         self.wait_for(lambda: self.geometry()[2] > width)

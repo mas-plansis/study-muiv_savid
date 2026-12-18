@@ -11,6 +11,28 @@ import config
 import schema
 
 
+class DatasetError(ValueError):
+    """Сообщение о структуре или содержимом таблицы для пользователя."""
+
+
+def describe_load_error(error):
+    match error:
+        case DatasetError():
+            return str(error)
+        case FileNotFoundError():
+            return "Файл не найден. Поместите dataset.csv в папку с программой."
+        case PermissionError():
+            return "Нет доступа к файлу. Проверьте права на чтение."
+        case IsADirectoryError():
+            return "Вместо файла указана папка. Проверьте путь к dataset.csv."
+        case UnicodeError():
+            return "Неверная кодировка. Сохраните файл в кодировке UTF-8."
+        case OSError():
+            return "Не удалось прочитать файл. Проверьте его доступность."
+        case _:
+            return "Неверный формат CSV. Проверьте разделители и кавычки в файле."
+
+
 def _convert_column(column: pandas.Series) -> pandas.Series | None:
     """Преобразуем числа и даты, остальные поля пропускаем."""
     if column.name in schema.NUMERIC_COLUMNS:
@@ -24,9 +46,9 @@ def _convert_column(column: pandas.Series) -> pandas.Series | None:
 def _validate_header(csv_header: list[str]) -> bool:
     """Проверяем названия признаков и определяем наличие столбца индекса."""
     if not csv_header:
-        raise ValueError("Отсутствует строка заголовков")
+        raise DatasetError("Отсутствует строка заголовков")
     if len(csv_header) == 1 and any(symbol in csv_header[0] for symbol in (";", "\t")):
-        raise ValueError("Ожидается CSV с запятой между полями")
+        raise DatasetError("Ожидается CSV с запятой между полями")
 
     has_index = csv_header[0] == ""
     feature_names = csv_header
@@ -34,11 +56,15 @@ def _validate_header(csv_header: list[str]) -> bool:
         feature_names = csv_header[1:]
 
     if not feature_names or any(not feature_name.strip() for feature_name in feature_names):
-        raise ValueError("Пустые названия признаков")
+        raise DatasetError("Пустые названия признаков")
     if any(feature_name != feature_name.strip() for feature_name in feature_names):
-        raise ValueError("Пробелы по краям названия признака")
+        raise DatasetError("Пробелы по краям названия признака")
     if len(set(feature_names)) != len(feature_names):
-        raise ValueError("Повторяющиеся названия признаков")
+        raise DatasetError("Повторяющиеся названия признаков")
+    missing_columns = schema.REQUIRED_COLUMNS.difference(feature_names)
+    if missing_columns:
+        labels = [f"«{schema.COLUMN_LABELS.get(name, name)}»" for name in sorted(missing_columns)]
+        raise DatasetError("Не хватает обязательных столбцов: " + ", ".join(labels) + ".")
     return has_index
 
 
@@ -52,7 +78,7 @@ def _inspect_csv(path: Path) -> tuple[bool, list[int]]:
         start_line = csv_reader.line_num + 1
         for csv_row in csv_reader:
             if len(csv_row) != len(csv_header):
-                raise ValueError(f"Строка {start_line}: неверное число полей")
+                raise DatasetError(f"Строка {start_line}: неверное число полей")
             record_start_lines.append(start_line)
             start_line = csv_reader.line_num + 1
     return has_index, record_start_lines
@@ -66,20 +92,19 @@ def load_dataset(path: Path = config.DATA_FILE) -> pandas.DataFrame:
         index_column = 0
 
     # Сохраняем исходную запись значений до проверки чисел и дат.
-    schema_columns = schema.NUMERIC_COLUMNS | schema.CATEGORICAL_COLUMNS | schema.DATE_COLUMNS
     table = pandas.read_csv(
         path,
         encoding=config.DATA_ENCODING,
         index_col=index_column,
-        dtype=dict.fromkeys(schema_columns, str),
+        dtype=dict.fromkeys(schema.REQUIRED_COLUMNS, str),
         keep_default_na=False,
         na_values=[""],
         skip_blank_lines=False,
     )
     if table.empty:
-        raise ValueError("В таблице нет записей")
+        raise DatasetError("В таблице нет записей")
     if has_index and (table.index.hasnans or not table.index.is_unique):
-        raise ValueError("Индекс содержит пропуски или повторяющиеся значения")
+        raise DatasetError("Индекс содержит пропуски или повторяющиеся значения")
     table.attrs["has_index"] = has_index
 
     for column_index in range(len(table.columns)):
@@ -91,7 +116,13 @@ def load_dataset(path: Path = config.DATA_FILE) -> pandas.DataFrame:
         invalid_value_mask = table[column_name].notna() & converted_values.isna()
         if invalid_value_mask.any():
             csv_row_number = record_start_lines[invalid_value_mask.argmax()]
-            raise ValueError(f"Строка {csv_row_number}: неверное значение {column_name}")
+            label = schema.COLUMN_LABELS.get(column_name, column_name)
+            expected = (
+                "дата в формате ГГГГ-ММ-ДД" if column_name in schema.DATE_COLUMNS else "число"
+            )
+            raise DatasetError(
+                f"Строка {csv_row_number}. В столбце «{label}» ожидается {expected}."
+            )
         table[column_name] = converted_values
     return table
 
@@ -161,6 +192,7 @@ def build_report(table: pandas.DataFrame) -> str:
 
 def save_report(report: str, destination: Path) -> None:
     """Заменяем отчёт только после успешной записи и закрытия временного файла."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = None
     try:
         with NamedTemporaryFile(
@@ -181,15 +213,26 @@ def main() -> None:
     print(report, end="")
 
 
-try:
-    df = load_dataset()
-except (OSError, ValueError, csv.Error) as error:
-    if __name__ == "__main__":
-        raise SystemExit(f"{config.DATA_FILE.name}: {error}") from error
-    raise
+def refresh_dataset():
+    """Обновляем таблицу и сохраняем причину ошибки для окна приложения."""
+    global df, load_error
+    try:
+        df = load_dataset(config.DATA_FILE)
+    except (OSError, ValueError, csv.Error) as error:
+        df = None
+        load_error = describe_load_error(error)
+    else:
+        load_error = None
+
+
+refresh_dataset()
 
 if __name__ == "__main__":
+    if load_error is not None:
+        raise SystemExit(f"{config.DATA_FILE.name}: {load_error}")
     try:
         main()
     except (OSError, UnicodeError) as error:
-        raise SystemExit(f"Ошибка вывода отчёта: {error}") from error
+        raise SystemExit(
+            "Не удалось вывести отчёт. Проверьте права на запись и кодировку терминала."
+        ) from error

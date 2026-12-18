@@ -20,11 +20,46 @@ ICON_DIRECTORY = ASSETS_DIRECTORY / "icons"
 DATA_FILE = BASE_DIRECTORY / "dataset.csv"
 DATA_ENCODING = "utf-8-sig"
 
-# Статистический отчёт
-REPORT_FILE = BASE_DIRECTORY / "report.txt"
+# Результаты работы
+OUTPUT_DIRECTORY = BASE_DIRECTORY / "output"
+REPORT_FILE = OUTPUT_DIRECTORY / "report.txt"
 REPORT_ENCODING = "utf-8"
 
 # Точечный график
 SCATTER_MARKER = "*"
-GRAPH_DIRECTORY = BASE_DIRECTORY
+GRAPH_DIRECTORY = OUTPUT_DIRECTORY
 GRAPH_FILENAME = "graph%H_%M_%S.png"
+
+# Цветовые схемы задания 3. Букве М соответствует YlOrRd.
+DEFAULT_PALETTE = "YlOrRd"
+PALETTES = (
+    "viridis",
+    "plasma",
+    "inferno",
+    "magma",
+    "cividis",
+    "Greys",
+    "Purples",
+    "Blues",
+    "Greens",
+    "Oranges",
+    "Reds",
+    "YlOrBr",
+    "YlOrRd",
+    "OrRd",
+    "PuRd",
+    "RdPu",
+    "BuPu",
+    "GnBu",
+    "PuBu",
+    "YlGnBu",
+    "PuBuGn",
+    "BuGn",
+    "YlGn",
+    "binary",
+    "gist_yarg",
+    "spring",
+    "summer",
+    "autumn",
+    "winter",
+)

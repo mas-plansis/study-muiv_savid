@@ -12,12 +12,26 @@ from . import styles
 
 
 class AxisSelector(tkinter.Frame):
-    def __init__(self, parent, axis, column_names, selected_column, on_select):
+    def __init__(
+        self,
+        parent,
+        axis,
+        column_names,
+        selected_column,
+        on_select,
+        *,
+        expanded=False,
+        categorical=(),
+    ):
         super().__init__(parent, bg=theme.PANEL_BACKGROUND)
         self.selected_column = selected_column
         self.buttons = {}
         icon_names = (styles.COLUMN_BUTTON.icon, styles.SELECTED_COLUMN_BUTTON.icon, "check")
         self.icons = {name: load_icon(self, name) for name in icon_names}
+        self.categorical = categorical
+        if categorical:
+            for name in ("category", "category-selected"):
+                self.icons[name] = load_icon(self, name)
         self.dividers = {}
         self.build_heading(axis)
         choices = tkinter.Frame(self, bg=theme.PANEL_BACKGROUND)
@@ -25,14 +39,24 @@ class AxisSelector(tkinter.Frame):
             fill="both",
             expand=True,
             padx=styles.CHOICES_PADDING[axis],
-            pady=(styles.CHOICES_TOP, 0),
+            pady=8 if expanded else (styles.CHOICES_TOP, 0),
         )
         for column_index in range(len(column_names)):
             column_name = column_names[column_index]
             button = ActionButton(
                 choices, partial(on_select, axis, column_name), style=styles.COLUMN_BUTTON
             )
-            if axis == "X":
+            if expanded:
+                # На низком экране равномерно уменьшаем высоту строк.
+                columns = 3 if axis == "X" else 1
+                row, col = divmod(column_index, columns)
+                choices.columnconfigure(col, weight=1, uniform="columns")
+                choices.rowconfigure(row, weight=1, uniform="rows")
+                button.configure(height=42)
+                button.grid(
+                    row=row, column=col, sticky="nsew", padx=5 if axis == "X" else 0, pady=3
+                )
+            elif axis == "X":
                 choices.columnconfigure(column_index, weight=1, uniform="columns")
                 button.grid(
                     row=0,
@@ -49,7 +73,7 @@ class AxisSelector(tkinter.Frame):
                         height=styles.COLUMN_DIVIDER_HEIGHT,
                     )
                     self.dividers[column_index] = divider
-            if axis == "Y":
+            elif axis == "Y":
                 button.pack(fill="x", pady=styles.VERTICAL_BUTTON_PADDING)
             self.buttons[column_name] = button
             button.bind("<Configure>", partial(self.draw_button, column_name))
@@ -109,7 +133,10 @@ class AxisSelector(tkinter.Frame):
         ):
             size -= 1
             button.caption_font.configure(size=-size)
-        button.create_image(inset, center, image=self.icons[button.style.icon])
+        icon = button.style.icon
+        if column_name in self.categorical:
+            icon = "category-selected" if selected else "category"
+        button.create_image(inset, center, image=self.icons[icon])
         button.create_text(
             caption_start,
             center,

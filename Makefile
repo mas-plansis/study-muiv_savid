@@ -2,13 +2,36 @@ PYTHON ?= $(firstword $(wildcard .venv/bin/python .venv/Scripts/python.exe) pyth
 RUFF = "$(PYTHON)" -m ruff
 
 .DEFAULT_GOAL := help
-.PHONY: help run install format check test test-linux test-wine
+.PHONY: help run install format lint check test test-linux test-wine
 
 help: ## Показываем список команд
-	@awk -F ': ## ' '/^[a-z-]+: ## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk -F ':[^#]*## ' '/^[a-z-]+:[^#]*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-run: ## Запускаем САВИД
-	@"$(PYTHON)" data_scatter.py
+# Второе слово после run выбирает файл индивидуального задания.
+PROGRAM_dataset := dataset.py
+PROGRAM_scatter := data_scatter.py
+PROGRAM_visual := data_visual.py
+PROGRAM := $(PROGRAM_visual)
+
+ifeq ($(firstword $(MAKECMDGOALS)),run)
+ifneq ($(words $(MAKECMDGOALS)),1)
+MODE := $(word 2,$(MAKECMDGOALS))
+ifneq ($(words $(MAKECMDGOALS)),2)
+$(error Укажите одно задание после run)
+endif
+ifeq ($(filter dataset scatter visual,$(MODE)),)
+$(error Используйте make run dataset, make run scatter или make run visual)
+endif
+PROGRAM := $(PROGRAM_$(MODE))
+.PHONY: $(MODE)
+$(MODE):
+	@:
+endif
+endif
+
+run: ## Запускаем САВИД. Выбор задания: dataset, scatter, visual
+	@test -f "$(PROGRAM)" || { echo "Файл $(PROGRAM) ещё не создан" >&2; exit 1; }
+	@"$(PYTHON)" "$(PROGRAM)"
 
 install: ## Устанавливаем зависимости проекта и Ruff
 	@"$(PYTHON)" -m pip install -r requirements-dev.txt
@@ -17,8 +40,11 @@ format: ## Сортируем импорты и форматируем Python-к
 	@$(RUFF) check --select I --fix .
 	@$(RUFF) format .
 
-check: ## Проверяем код и форматирование без изменения файлов
-	@$(RUFF) check .
+lint: ## Проверяем код и имена с помощью Ruff и tools/check_names.py
+	@$(RUFF) check --quiet .
+	@"$(PYTHON)" tools/check_names.py
+
+check: lint ## Проверяем код и форматирование без изменения файлов
 	@$(RUFF) format --check .
 
 test: ## Запускаем локальные тесты
