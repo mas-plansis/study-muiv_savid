@@ -306,12 +306,12 @@ class ScatterTests(unittest.TestCase):
             with Image.open(saved_file) as graph:
                 self.assertEqual(graph.format, "PNG")
                 self.assertEqual(graph.tobytes(), application.canvas.current_image.tobytes())
-            with patch.object(data_scatter.messagebox, "askyesno", return_value=False) as confirm:
+            with patch.object(tkinter.messagebox, "askyesno", return_value=False) as confirm:
                 application.save_graph()
                 confirm.assert_called_once()
             with (
                 patch.object(config, "GRAPH_DIRECTORY", saved_file),
-                patch.object(data_scatter.messagebox, "showerror") as warning,
+                patch.object(tkinter.messagebox, "showerror") as warning,
             ):
                 application.save_graph()
                 warning.assert_called_once()

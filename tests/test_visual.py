@@ -18,7 +18,8 @@ import config
 from charts import visual
 from components.button import ActionButton
 from components.header import Header
-from data_scatter import ScatterApp, start_application
+from components.window import start_application
+from data_scatter import ScatterApp
 from data_visual import SavidApp, chart_type, dataset
 
 
@@ -294,6 +295,29 @@ class VisualTests(unittest.TestCase):
             self.assertFalse(palette.listing.winfo_ismapped())
             self.assertEqual(palette.popup.state(), "withdrawn")
             self.assertEqual(palette.value, config.DEFAULT_PALETTE)
+
+    def test_palette_scrollbar(self):
+        palette = self.app.palette
+        palette.toggle()
+        self.root.update()
+        scrollbar = palette.scrollbar
+        self.assertTrue(scrollbar.winfo_ismapped())
+        self.assertGreater(scrollbar.first, 0)
+        self.assertLess(scrollbar.last, 1)
+        for end in (0, scrollbar.winfo_height()):
+            scrollbar.event_generate(
+                "<ButtonPress-1>", x=8, y=(scrollbar.top + scrollbar.bottom) // 2
+            )
+            scrollbar.event_generate("<B1-Motion>", x=8, y=end)
+            scrollbar.event_generate("<ButtonRelease-1>", x=8, y=end)
+            self.root.update()
+            self.assertEqual(scrollbar.last if end else scrollbar.first, 1 if end else 0)
+        scrollbar.event_generate("<ButtonPress-1>", x=8, y=5)
+        scrollbar.event_generate("<ButtonRelease-1>", x=8, y=5)
+        self.root.update()
+        self.assertLess(scrollbar.last, 1)
+        self.assertEqual(palette.value, config.DEFAULT_PALETTE)
+        self.assertTrue(palette.popup.winfo_ismapped())
 
     def test_palette_keyboard(self):
         palette = self.app.palette

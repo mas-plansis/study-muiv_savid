@@ -82,6 +82,84 @@ class WindowTests(unittest.TestCase):
             self.application.terminate()
             self.application.wait(timeout=5)
 
+    def test_slider_then_draw(self):
+        """Отправляем события мыши через X11 без прямого вызова обработчиков Tk."""
+        import tkinter
+
+        import dataset
+        from data_draw import DrawApp
+
+        window = tkinter.Tk()
+        self.addCleanup(window.destroy)
+        application = DrawApp(window, dataset.df)
+        window.update()
+        controls = application.controls
+
+        def mouse(widget, left, top, *actions):
+            command(
+                "xdotool",
+                "mousemove",
+                str(widget.winfo_rootx() + left),
+                str(widget.winfo_rooty() + top),
+                *actions,
+            )
+            window.update()
+
+        mouse(controls.buttons["pencil"], 20, 18, "click", "1")
+        self.assertEqual(application.tool, "pencil")
+        for width in (16, 1):
+            mouse(controls.size_button, 35, 18, "click", "1")
+            slider = controls.width_control.slider
+            self.assertTrue(slider.winfo_ismapped())
+            mouse(slider, 75, 16, "mousedown", "1")
+            mouse(slider, slider.winfo_width() - 10 if width == 16 else 10, 16)
+            command("xdotool", "mouseup", "1")
+            window.update()
+            self.assertFalse(slider.winfo_ismapped())
+            self.assertEqual(controls.thickness, width)
+            mouse(application.canvas, 60, 60, "mousedown", "1")
+            mouse(application.canvas, 120, 60, "mouseup", "1")
+            bounds = application.drawing.marks.getbbox()
+            self.assertEqual(bounds[3] - bounds[1], width)
+            mouse(controls.undo, 20, 18, "click", "1")
+            self.assertIsNone(application.drawing.marks.getbbox())
+
+    def test_undo_keyboard_layouts(self):
+        """Меняем раскладку только внутри выделенного дисплея Xvfb."""
+        import tkinter
+
+        import dataset
+        from data_draw import DrawApp
+
+        window = tkinter.Tk()
+        self.addCleanup(window.destroy)
+        self.addCleanup(command, "setxkbmap", "us")
+        application = DrawApp(window, dataset.df)
+        window.update()
+        application.select_tool("pencil")
+        canvas = application.canvas
+        canvas.focus_force()
+        window.update()
+        canvas.event_generate("<ButtonPress-1>", x=40, y=30)
+        canvas.event_generate("<ButtonRelease-1>", x=40, y=30)
+        first = canvas.current_image.copy()
+        for layout in ("us", "ru"):
+            with self.subTest(layout=layout):
+                command("setxkbmap", layout)
+                window.update()
+                canvas.event_generate("<ButtonPress-1>", x=40, y=60)
+                # Код клавиши Z на виртуальной клавиатуре Xvfb.
+                command("xdotool", "key", "ctrl+52")
+                window.update()
+                self.assertTrue(application.drawing.active)
+                canvas.event_generate("<ButtonRelease-1>", x=40, y=60)
+                self.assertNotEqual(first, canvas.current_image)
+                for attempt in range(2):
+                    command("xdotool", "key", "ctrl+52")
+                    window.update()
+                    self.assertEqual(canvas.current_image, first, attempt)
+                    self.assertFalse(application.drawing.can_undo)
+
     def test_openbox_window(self):
         """Проверяем рамку, изменение размеров, сохранение и кнопки окна через X11."""
         output = TemporaryDirectory()

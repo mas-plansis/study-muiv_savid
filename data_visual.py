@@ -3,8 +3,8 @@
 import dataset
 from charts import visual
 from components.palette import PaletteSelector
-from data_scatter import ScatterApp
-from data_scatter import main as launch
+from components.tooltip import Tooltip
+from components.window import ChartWindow, launch
 from styles import layout, theme
 
 
@@ -22,7 +22,7 @@ def chart_type(x_axis, y_axis, categorical):
     return "scatter"
 
 
-class SavidApp(ScatterApp):
+class SavidApp(ChartWindow):
     """Расширяем первичную визуализацию категориями и выбором палитры."""
 
     selector_height = layout.AXIS_PANEL_HEIGHT
@@ -36,10 +36,13 @@ class SavidApp(ScatterApp):
 
     def build_layout(self):
         super().build_layout()
-        self.toolbar.status.configure(wraplength=176, font=(theme.FONT_FAMILY, -15))
-        self.toolbar.status.pack_configure(padx=8)
         self.palette = PaletteSelector(self.toolbar, self.update_chart)
-        self.palette.pack(side="right", before=self.toolbar.status, padx=22)
+        if not self.has_tool_rail:
+            self.tooltip = Tooltip(self.window, self.palette.popup.winfo_ismapped)
+            self.palette.attach_tooltip(self.tooltip)
+            self.toolbar.status.configure(wraplength=176, font=(theme.FONT_FAMILY, -15))
+            self.toolbar.status.pack_configure(padx=8)
+            self.palette.pack(side="right", before=self.toolbar.status, padx=22)
 
     def render_chart(self, width, height):
         x_axis, y_axis = self.x_axis, self.y_axis

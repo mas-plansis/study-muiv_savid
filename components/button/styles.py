@@ -17,8 +17,8 @@ class ButtonStyle:
     icon: str
     border: str | None = None
     focus: str = theme.ACCENT_COLOR
-    disabled: str = "#42454A"
-    disabled_text: str = theme.SECONDARY_TEXT
+    disabled: str = theme.DISABLED_BACKGROUND
+    disabled_text: str = theme.DISABLED_TEXT
     radius: int = 6
 
     def colors(self, *, enabled: bool, hovered: bool, pressed: bool, focused: bool):

@@ -11,7 +11,8 @@ help: ## Показываем список команд
 PROGRAM_dataset := dataset.py
 PROGRAM_scatter := data_scatter.py
 PROGRAM_visual := data_visual.py
-PROGRAM := $(PROGRAM_visual)
+PROGRAM_draw := data_draw.py
+PROGRAM := $(PROGRAM_draw)
 
 ifeq ($(firstword $(MAKECMDGOALS)),run)
 ifneq ($(words $(MAKECMDGOALS)),1)
@@ -19,8 +20,8 @@ MODE := $(word 2,$(MAKECMDGOALS))
 ifneq ($(words $(MAKECMDGOALS)),2)
 $(error Укажите одно задание после run)
 endif
-ifeq ($(filter dataset scatter visual,$(MODE)),)
-$(error Используйте make run dataset, make run scatter или make run visual)
+ifeq ($(filter dataset scatter visual draw,$(MODE)),)
+$(error Используйте make run dataset, make run scatter, make run visual или make run draw)
 endif
 PROGRAM := $(PROGRAM_$(MODE))
 .PHONY: $(MODE)
@@ -29,7 +30,7 @@ $(MODE):
 endif
 endif
 
-run: ## Запускаем САВИД. Выбор задания: dataset, scatter, visual
+run: ## Запускаем САВИД. Выбор задания: dataset, scatter, visual, draw
 	@test -f "$(PROGRAM)" || { echo "Файл $(PROGRAM) ещё не создан" >&2; exit 1; }
 	@"$(PYTHON)" "$(PROGRAM)"
 

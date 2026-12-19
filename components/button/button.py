@@ -1,7 +1,9 @@
 """Обрабатываем состояния кнопки и действия пользователя."""
 
+import re
 import tkinter
 
+import config
 from components.common import svg_image
 from styles import theme
 
@@ -54,6 +56,16 @@ class ActionButton(tkinter.Canvas):
         for key in ("Return", "space"):
             self.bind(f"<KeyPress-{key}>", self.press)
             self.bind(f"<KeyRelease-{key}>", self.release)
+
+    def add_icon(self, name, center_x, center_y):
+        """Готовим обычный и серый варианты одного значка для состояний кнопки."""
+        source = (config.ICON_DIRECTORY / f"{name}.svg").read_text(encoding="utf-8")
+        self.icon = svg_image(self, source)
+        muted = re.sub(r"#[0-9a-fA-F]{6}\b", self.style.disabled_text, source)
+        self.disabled_icon = svg_image(self, muted)
+        self.create_image(
+            center_x, center_y, image=self.icon, disabledimage=self.disabled_icon, tags="icon"
+        )
 
     def set_enabled(self, enabled):
         state = "disabled"

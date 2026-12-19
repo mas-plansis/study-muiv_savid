@@ -4,7 +4,7 @@
 
 - Python 3.13.7 согласно [.python-version](.python-version).
 - Tkinter и графическая сессия для приложения и тестов интерфейса. На macOS проверен Tk 9.0, в контейнерах Linux и Wine используется Tk 8.6.
-- GNU Make для команд `make`. Команды Python можно выполнять напрямую.
+- Для команд `make` нужны GNU Make и POSIX-совместимая оболочка. Для `make help` также нужен `awk`. В PowerShell используйте команды Python из столбца «Без Make».
 - Docker с Compose для контейнерных тестов.
 
 ```bash
@@ -46,12 +46,13 @@ python -m tkinter
 
 | Файлы и каталоги | Назначение |
 | --- | --- |
-| [dataset.py](dataset.py) | Загрузка CSV, проверка данных и формирование отчёта |
+| [dataset.py](dataset.py) | Загрузка CSV и формирование отчёта |
 | [data_scatter.py](data_scatter.py), [data_visual.py](data_visual.py) | Базовое окно с точечным графиком и его расширение с автоматическим выбором диаграммы |
+| [data_draw.py](data_draw.py) | Рисование поверх графиков и экспорт с пометками |
 | [charts/](charts/) | Построение и оформление графиков |
 | [components/](components/) | Повторно используемые элементы интерфейса |
 | [styles/](styles/), [assets/](assets/) | Размеры, тема, значки и логотип |
-| [services/](services/) | Экспорт графиков в PNG |
+| [services/](services/) | Слой пометок и экспорт графиков в PNG |
 | [config.py](config.py), [schema.py](schema.py) | Настройки приложения и схема исходных данных |
 | [tools/check_names.py](tools/check_names.py) | Проверка имён в исходниках и тестах |
 | [tests/](tests/) | Тесты, Dockerfile и сценарии запуска в контейнерах |
@@ -80,6 +81,10 @@ order_status,customer,order_date,order_quantity,sales,discount,discount_value,pr
 | `REPORT_FILE`, `REPORT_ENCODING` | Путь к отчёту и кодировка |
 | `GRAPH_DIRECTORY`, `GRAPH_FILENAME` | Каталог и шаблон имени PNG |
 | `DEFAULT_PALETTE` | Начальная палитра из списка `PALETTES` |
+| `PENCIL_MIN_THICKNESS`, `PENCIL_MAX_THICKNESS` | Границы ползунка и ручного ввода в пикселях. По умолчанию от 1 до 16. |
+| `PENCIL_THICKNESS_STEP` | Шаг ползунка и ручного ввода в пикселях. По умолчанию `1`. Границы и начальное значение должны попадать на шаг от минимума. |
+| `PENCIL_THICKNESS`, `PENCIL_COLOR` | Начальная толщина в пределах диапазона и цвет карандаша в формате HEX. |
+| `UNDO_LIMIT` | Число доступных отмен штриха. Для задания 4 оставьте `1`. При увеличении лимита растёт расход памяти. |
 
 ## Запуск
 
@@ -89,13 +94,14 @@ make run
 
 Список команд доступен через `make help`. Makefile ищет Python в `.venv`, затем в `PATH`. Чтобы выбрать другой интерпретатор, выполните `make PYTHON=/path/to/python run`.
 
-По умолчанию запускается `data_visual.py`.
+По умолчанию команда `make run` запускает `data_draw.py`. Команда `make` без аргументов выводит справку.
 
-| Команда | Запуск без Make |
+| Команда | Без Make |
 | --- | --- |
 | `make run dataset` | `python dataset.py` |
 | `make run scatter` | `python data_scatter.py` |
 | `make run visual` | `python data_visual.py` |
+| `make run draw` | `python data_draw.py` |
 
 ### Выходные файлы
 
@@ -124,6 +130,12 @@ python -m ruff format --check .
 
 ```bash
 python -m unittest discover -s tests -p "test_dataset.py" -v
+```
+
+Для отдельной проверки рисования в графической сессии с контрольным файлом выполните
+
+```bash
+python -m unittest discover -s tests -p "test_draw.py" -v
 ```
 
 Для полного набора нужен контрольный `dataset.csv` с 2 750 строками данных и 9 признаками. Для локального запуска откройте терминал в графической сессии.

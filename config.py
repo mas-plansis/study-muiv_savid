@@ -63,3 +63,11 @@ PALETTES = (
     "autumn",
     "winter",
 )
+
+# Рисование. По индивидуальному заданию отменяем только последний штрих.
+PENCIL_COLOR = "#17000D"
+PENCIL_MIN_THICKNESS = 1
+PENCIL_THICKNESS = 8
+PENCIL_MAX_THICKNESS = 16
+PENCIL_THICKNESS_STEP = 1
+UNDO_LIMIT = 1

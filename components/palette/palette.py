@@ -1,14 +1,13 @@
 """Выбираем палитру по названию и образцу цветов."""
 
 import tkinter
-from tkinter import ttk
 
 from matplotlib import colormaps
 from matplotlib.colors import to_hex
 
 import config
 from components.button import ActionButton
-from components.common import label
+from components.scrollbar import Scrollbar
 from styles import theme
 
 from .styles import BUTTON, ROW, SELECTED, VISIBLE, WIDTH
@@ -34,9 +33,6 @@ class PaletteSelector(tkinter.Frame):
         self.value = config.DEFAULT_PALETTE
         self.button = ActionButton(self, self.toggle, BUTTON)
         self.button.pack(side="right")
-        self.caption = label(self, "Палитра графика", color=theme.ACCENT_COLOR)
-        self.caption.pack(side="right", padx=14)
-        parent.bind("<Configure>", self.adapt_width, add="+")
         self.button.bind("<Down>", self.toggle)
         self.draw_button()
         self.window = self.winfo_toplevel()
@@ -49,14 +45,13 @@ class PaletteSelector(tkinter.Frame):
             self.popup,
             width=WIDTH,
             height=ROW * VISIBLE,
-            bg="#292C31",
+            bg=theme.POPUP_BACKGROUND,
             highlightthickness=0,
             yscrollincrement=ROW,
             scrollregion=(0, 0, WIDTH, len(config.PALETTES) * ROW),
         )
-        scroll = ttk.Scrollbar(self.popup, command=self.listing.yview)
-        scroll.pack(side="right", fill="y")
-        self.listing.configure(yscrollcommand=scroll.set)
+        self.scrollbar = Scrollbar(self.popup, self.listing)
+        self.scrollbar.pack(side="right", fill="y")
         self.listing.pack(side="left")
         for palette_index, name in enumerate(config.PALETTES):
             center = palette_index * ROW + ROW // 2
@@ -77,11 +72,9 @@ class PaletteSelector(tkinter.Frame):
         self.popup.bind("<Map>", self.arrow)
         self.popup.bind("<Unmap>", self.arrow)
 
-    def adapt_width(self, event):
-        if event.width < 1020:
-            self.caption.pack_forget()
-        elif not self.caption.winfo_manager():
-            self.caption.pack(side="right", padx=14)
+    def attach_tooltip(self, tooltip):
+        tooltip.attach(self.button, "Палитра графика")
+        self.popup.bind("<Map>", tooltip.hide, add="+")
 
     def hide_on_minimize(self, event):
         if event.widget is self.window:
@@ -133,6 +126,8 @@ class PaletteSelector(tkinter.Frame):
         )
 
     def toggle(self, event=None):
+        if str(self.button["state"]) == "disabled":
+            return
         if self.popup.winfo_ismapped():
             self.close()
             return
@@ -176,8 +171,7 @@ class PaletteSelector(tkinter.Frame):
         self.highlight(int(self.listing.canvasy(event.y) // ROW))
 
     def wheel(self, event):
-        up = event.num == 4 or event.delta > 0
-        self.listing.yview_scroll(-1 if up else 1, "units")
+        self.scrollbar.wheel(event)
         self.hover(event)
         return "break"
 

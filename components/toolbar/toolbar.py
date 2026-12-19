@@ -3,7 +3,7 @@
 import tkinter
 
 from components.button import ActionButton
-from components.common import label, load_icon
+from components.common import label
 from styles import layout, theme
 
 from . import styles
@@ -12,9 +12,8 @@ from . import styles
 def save_control(parent, action):
     style = styles.SAVE_BUTTON
     button = ActionButton(parent, action, style=style)
-    button.icon = load_icon(button, style.icon)
     center = style.height // 2
-    button.create_image(styles.SAVE_ICON_LEFT, center, image=button.icon)
+    button.add_icon(style.icon, styles.SAVE_ICON_LEFT, center)
     button.create_text(
         styles.SAVE_CAPTION_LEFT,
         center,
@@ -28,12 +27,14 @@ def save_control(parent, action):
 
 
 class Toolbar(tkinter.Frame):
-    def __init__(self, parent, on_save):
+    def __init__(self, parent, on_save, *, footer=None):
         super().__init__(parent, bg=theme.PANEL_BACKGROUND, height=layout.PANEL_HEADING_HEIGHT)
         self.pack_propagate(False)
         self.save_button = save_control(self, on_save)
         self.save_button.pack(side="left", padx=styles.SAVE_BUTTON_PADDING)
-        self.status = label(self, "", color=theme.SECONDARY_TEXT)
+        self.status = label(footer or self, "", color=theme.SECONDARY_TEXT)
+        if footer is not None:
+            self.status.configure(font=(theme.FONT_FAMILY, -12))
         self.status.pack(side="right", padx=styles.STATUS_PADDING)
 
     def set_save_enabled(self, enabled):
