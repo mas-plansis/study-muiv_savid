@@ -40,6 +40,8 @@ python -m tkinter
 
 Последняя команда открывает тестовое окно Tk. Закройте его после проверки.
 
+Если в виртуальном окружении отсутствует `_tkinter`, проверьте, что выбранная сборка Python включает Tk. В macOS при использовании Homebrew пакет `python-tk` должен соответствовать версии Python. Для проекта подойдёт Python 3.13.7 со встроенной поддержкой Tk.
+
 Вместо первой команды можно выполнить `make install`. Файл [requirements-dev.txt](requirements-dev.txt) включает зависимости приложения из [requirements.txt](requirements.txt) и Ruff.
 
 ## Структура проекта
@@ -60,7 +62,7 @@ python -m tkinter
 | `output/` | Статистический отчёт и графики PNG. Каталог создаётся автоматически и исключён из Git |
 | [Makefile](Makefile), [pyproject.toml](pyproject.toml), [compose.yaml](compose.yaml) | Команды разработки, правила Ruff и конфигурация тестовых сред |
 
-## Данные и настройки
+## Исходные данные
 
 Поместите `dataset.csv` рядом с [config.py](config.py). Git игнорирует этот файл, поэтому после клонирования его нужно добавить вручную.
 
@@ -73,18 +75,6 @@ order_status,customer,order_date,order_quantity,sales,discount,discount_value,pr
 ```
 
 Допускается первый столбец без заголовка с уникальными непустыми индексами. Типы полей заданы в [schema.py](schema.py).
-
-| Параметры в `config.py` | Назначение |
-| --- | --- |
-| `DATA_FILE`, `DATA_ENCODING` | Путь к CSV и кодировка |
-| `OUTPUT_DIRECTORY` | Общий каталог для отчёта и графиков |
-| `REPORT_FILE`, `REPORT_ENCODING` | Путь к отчёту и кодировка |
-| `GRAPH_DIRECTORY`, `GRAPH_FILENAME` | Каталог и шаблон имени PNG |
-| `DEFAULT_PALETTE` | Начальная палитра из списка `PALETTES` |
-| `PENCIL_MIN_THICKNESS`, `PENCIL_MAX_THICKNESS` | Границы ползунка и ручного ввода в пикселях. По умолчанию от 1 до 16. |
-| `PENCIL_THICKNESS_STEP` | Шаг ползунка и ручного ввода в пикселях. По умолчанию `1`. Границы и начальное значение должны попадать на шаг от минимума. |
-| `PENCIL_THICKNESS`, `PENCIL_COLOR` | Начальная толщина в пределах диапазона и цвет карандаша в формате HEX. |
-| `UNDO_LIMIT` | Число доступных отмен штриха. Для задания 4 оставьте `1`. При увеличении лимита растёт расход памяти. |
 
 ## Запуск
 

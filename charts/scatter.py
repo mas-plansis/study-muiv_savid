@@ -121,7 +121,16 @@ def finish_plot(figure, axes, width, height):
         space_tick_labels(axes.yaxis, renderer)
         fit_vertical_label(axes, renderer, height)
     canvas.draw()
-    return Image.frombytes("RGBA", canvas.get_width_height(), canvas.buffer_rgba().tobytes())
+    image = Image.frombytes("RGBA", canvas.get_width_height(), canvas.buffer_rgba().tobytes())
+    # У Matplotlib начало координат внизу, у слоя пометок вверху.
+    bounds = axes.bbox
+    image.info["plot_box"] = (
+        round(bounds.x0),
+        image.height - round(bounds.y1),
+        round(bounds.x1),
+        image.height - round(bounds.y0),
+    )
+    return image
 
 
 def configure_scales(axes, horizontal, vertical):

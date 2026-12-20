@@ -296,6 +296,63 @@ class VisualTests(unittest.TestCase):
             self.assertEqual(palette.popup.state(), "withdrawn")
             self.assertEqual(palette.value, config.DEFAULT_PALETTE)
 
+    def test_long_axis_caption(self) -> None:
+        """Сокращаем только подпись, выбор и подсказка используют исходное имя."""
+        name = "product_sub_category"
+        self.root.geometry("1000x650")
+        self.root.update()
+        selector = self.app.horizontal_selector
+        button = selector.buttons[name]
+        button.action()
+        self.root.update()
+        self.assertEqual(self.app.x_axis, name)
+        self.assertGreaterEqual(button.winfo_width(), 160)
+        text = button.find_all()[2]
+        self.assertTrue(button.itemcget(text, "text").endswith("..."))
+        self.assertLess(button.bbox(text)[2], button.bbox(button.find_all()[3])[0])
+        with patch.object(self.app.tooltip, "schedule") as schedule:
+            button.event_generate("<Enter>")
+            schedule.assert_called_once_with(button, name)
+        self.root.geometry("1438x861")
+        self.root.update()
+        self.assertEqual(button.itemcget(button.find_all()[2], "text"), name)
+        self.assertFalse(button.shortened)
+
+    def test_axis_scroll_and_fixed_height(self) -> None:
+        """Проверяем прокрутку, фокус и возврат списка к верхнему краю."""
+        selector = self.app.vertical_selector
+        viewport = selector.viewport
+        buttons = list(selector.buttons.values())
+        first, last = buttons[0], buttons[-1]
+        for geometry, overflow in (("1438x861", False), ("1000x650", True), ("1438x861", False)):
+            self.root.geometry(geometry)
+            self.root.update()
+            self.assertEqual(bool(selector.scrollbar.winfo_ismapped()), overflow)
+            self.assertEqual(viewport.yview()[0], 0)
+            for name, button in selector.buttons.items():
+                self.assertEqual(button.winfo_height(), 43)
+                self.assertEqual(
+                    button.winfo_height(), self.app.horizontal_selector.buttons[name].winfo_height()
+                )
+            if not overflow:
+                self.assertEqual(first.winfo_rooty() - viewport.winfo_rooty(), 3)
+                continue
+            first.event_generate("<MouseWheel>", delta=-120)
+            self.root.update()
+            self.assertGreater(viewport.yview()[0], 0)
+            first.focus_force()
+            self.root.update()
+            self.assertGreaterEqual(first.winfo_rooty(), viewport.winfo_rooty())
+            last.focus_force()
+            self.root.update()
+            self.assertLessEqual(
+                last.winfo_rooty() + last.winfo_height(),
+                viewport.winfo_rooty() + viewport.winfo_height(),
+            )
+            last.action()
+            self.assertEqual(self.app.y_axis, "product_sub_category")
+        self.assertEqual(self.app.y_axis, "product_sub_category")
+
     def test_palette_scrollbar(self):
         palette = self.app.palette
         palette.toggle()

@@ -6,6 +6,8 @@ from tkinter import font
 
 from components.button import ActionButton
 from components.common import icon_label, label, load_icon
+from components.scrollbar import Scrollbar
+from components.tooltip import Tooltip
 from styles import layout, theme
 
 from . import styles
@@ -34,29 +36,30 @@ class AxisSelector(tkinter.Frame):
                 self.icons[name] = load_icon(self, name)
         self.dividers = {}
         self.build_heading(axis)
-        choices = tkinter.Frame(self, bg=theme.PANEL_BACKGROUND)
-        choices.pack(
+        panel = tkinter.Frame(self, bg=theme.PANEL_BACKGROUND)
+        panel.pack(
             fill="both",
             expand=True,
             padx=styles.CHOICES_PADDING[axis],
             pady=8 if expanded else (styles.CHOICES_TOP, 0),
         )
+        choices = self.vertical_list(panel) if axis == "Y" else panel
         for column_index in range(len(column_names)):
             column_name = column_names[column_index]
             button = ActionButton(
                 choices, partial(on_select, axis, column_name), style=styles.COLUMN_BUTTON
             )
             if expanded:
-                # На низком экране равномерно уменьшаем высоту строк.
-                columns = 3 if axis == "X" else 1
-                row, col = divmod(column_index, columns)
+                button.configure(height=styles.EXPANDED_BUTTON_HEIGHT)
+            if axis == "Y":
+                button.pack(fill="x", pady=3 if expanded else styles.VERTICAL_BUTTON_PADDING)
+                self.bind_wheel(button)
+                button.bind("<FocusIn>", self.reveal_button, add="+")
+            elif expanded:
+                row, col = divmod(column_index, 3)
                 choices.columnconfigure(col, weight=1, uniform="columns")
-                choices.rowconfigure(row, weight=1, uniform="rows")
-                button.configure(height=42)
-                button.grid(
-                    row=row, column=col, sticky="nsew", padx=5 if axis == "X" else 0, pady=3
-                )
-            elif axis == "X":
+                button.grid(row=row, column=col, sticky="ew", padx=5, pady=3)
+            else:
                 choices.columnconfigure(column_index, weight=1, uniform="columns")
                 button.grid(
                     row=0,
@@ -73,12 +76,70 @@ class AxisSelector(tkinter.Frame):
                         height=styles.COLUMN_DIVIDER_HEIGHT,
                     )
                     self.dividers[column_index] = divider
-            elif axis == "Y":
-                button.pack(fill="x", pady=styles.VERTICAL_BUTTON_PADDING)
             self.buttons[column_name] = button
             button.bind("<Configure>", partial(self.draw_button, column_name))
 
         self.update_dividers()
+
+    def vertical_list(self, panel: tkinter.Frame) -> tkinter.Frame:
+        """Оставляем заголовок и сведения о файле вне прокручиваемого списка."""
+        self.viewport = tkinter.Canvas(
+            panel, bg=theme.PANEL_BACKGROUND, highlightthickness=0, width=1, height=1
+        )
+        self.scrollbar = Scrollbar(panel, self.viewport)
+        self.viewport.pack(side="left", fill="both", expand=True)
+        choices = tkinter.Frame(self.viewport, bg=theme.PANEL_BACKGROUND)
+        item = self.viewport.create_window(0, 0, window=choices, anchor="nw")
+
+        def fit_list(event: tkinter.Event) -> None:
+            """Показываем полосу только при нехватке места по высоте."""
+            height = choices.winfo_reqheight()
+            available = self.viewport.winfo_height()
+            width = self.viewport.winfo_width()
+            self.viewport.itemconfigure(item, width=width)
+            self.viewport.configure(scrollregion=(0, 0, width, max(height, available)))
+            if height > available:
+                if not self.scrollbar.winfo_manager():
+                    self.scrollbar.pack(side="right", fill="y", before=self.viewport)
+            else:
+                self.scrollbar.pack_forget()
+                self.viewport.yview_moveto(0)
+
+        for widget in (self.viewport, choices):
+            self.bind_wheel(widget)
+            widget.bind("<Configure>", fit_list)
+        return choices
+
+    def bind_wheel(self, widget: tkinter.Widget) -> None:
+        """Обрабатываем колесо только в списке оси Y."""
+        for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            widget.bind(event, self.scrollbar.wheel)
+
+    def reveal_button(self, event: tkinter.Event) -> None:
+        """При переходе клавишей Tab показываем кнопку целиком."""
+        button = event.widget
+        top = button.winfo_y()
+        bottom = top + button.winfo_height()
+        start = self.viewport.canvasy(0)
+        height = self.viewport.winfo_height()
+        total = button.master.winfo_height()
+        if top < start:
+            self.viewport.yview_moveto(top / total)
+        elif bottom > start + height:
+            self.viewport.yview_moveto((bottom - height) / total)
+
+    def attach_tooltips(self, tooltip: Tooltip) -> None:
+        """Показываем полное имя только у сокращённых подписей."""
+
+        def on_enter(event: tkinter.Event, name: str) -> None:
+            if event.widget.shortened:
+                tooltip.schedule(event.widget, name)
+
+        for name, button in self.buttons.items():
+            button.shortened = False
+            button.bind("<Enter>", partial(on_enter, name=name), add="+")
+            for event in ("<Leave>", "<Unmap>", "<Configure>"):
+                button.bind(event, tooltip.hide, add="+")
 
     def update_dividers(self):
         """Показываем разделители между соседними невыбранными полями."""
@@ -124,15 +185,22 @@ class AxisSelector(tkinter.Frame):
         inset = min(styles.COLUMN_ICON_INSET, width // styles.COLUMN_INSET_DIVISOR)
         caption_start = inset + styles.COLUMN_TEXT_OFFSET
         check_inset = min(styles.CHECKMARK_INSET, width // styles.CHECKMARK_INSET_DIVISOR)
-        available_width = width - caption_start - check_inset - styles.ICON_HALF_WIDTH
+        available_width = (
+            width - caption_start - check_inset - styles.ICON_HALF_WIDTH - styles.CAPTION_GAP
+        )
         button.caption_font = font.Font(root=button, font=button.style.font)
-        size = abs(button.style.font[1])
-        while (
-            size > styles.MINIMUM_COLUMN_FONT_SIZE
-            and button.caption_font.measure(column_name) > available_width
-        ):
-            size -= 1
-            button.caption_font.configure(size=-size)
+        # Длина надписи зависит от шрифта, при выборе он становится полужирным.
+        caption = column_name
+        button.shortened = button.caption_font.measure(caption) > available_width
+        if button.shortened:
+            low, high = 0, len(column_name)
+            while low < high:
+                middle = (low + high + 1) // 2
+                if button.caption_font.measure(column_name[:middle] + "...") <= available_width:
+                    low = middle
+                else:
+                    high = middle - 1
+            caption = column_name[:low] + "..."
         icon = button.style.icon
         if column_name in self.categorical:
             icon = "category-selected" if selected else "category"
@@ -141,7 +209,7 @@ class AxisSelector(tkinter.Frame):
             caption_start,
             center,
             anchor="w",
-            text=column_name,
+            text=caption,
             fill=button.style.text,
             font=button.caption_font,
         )

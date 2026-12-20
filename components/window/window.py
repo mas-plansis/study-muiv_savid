@@ -10,6 +10,7 @@ from components.chart_canvas import ChartCanvas
 from components.dataset_info import DatasetInfo
 from components.header import configure_header
 from components.toolbar import Toolbar
+from components.tooltip import Tooltip
 from components.tray import Tray
 from services import image_export
 from styles import layout, theme
@@ -40,7 +41,12 @@ class ChartWindow(ABC):
         window.columnconfigure(0, minsize=layout.SIDEBAR_WIDTH)
         window.columnconfigure(1, weight=1)
         window.rowconfigure(2, weight=1)
+        self.tooltip = None
         self.build_layout()
+        if self.tooltip is None:
+            self.tooltip = Tooltip(window, lambda: False)
+        self.horizontal_selector.attach_tooltips(self.tooltip)
+        self.vertical_selector.attach_tooltips(self.tooltip)
         self.tray = Tray(window)
 
     @abstractmethod
