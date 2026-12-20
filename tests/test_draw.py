@@ -4,6 +4,7 @@ import tkinter
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 from unittest.mock import patch
 
 from PIL import Image
@@ -46,6 +47,57 @@ class DrawingTests(unittest.TestCase):
         self.assertTrue(drawing.undo())
         self.assertEqual(drawing.marks.getbbox(), (20, 20, 22, 22))
         self.assertFalse(drawing.undo())
+
+    def test_resize_round_trip_preserves_pixels_and_history(self) -> None:
+        drawing = Drawing((200, 150))
+        drawing.start((30, 20), "red", 1)
+        drawing.move((80, 100))
+        drawing.finish()
+        first = drawing.marks.copy()
+        drawing.start((55, 60), "blue", 5)
+        drawing.finish()
+        second = drawing.marks.copy()
+        drawing.undo()
+        for width in range(199, 99, -1):
+            drawing.resize((width, 150))
+        self.assertEqual(drawing.strokes[0].box[0], 15)
+        drawing.resize((200, 150))
+        self.assertEqual(drawing.marks, first)
+        self.assertTrue(drawing.redo())
+        self.assertEqual(drawing.marks, second)
+        self.assertTrue(drawing.undo())
+        self.assertEqual(drawing.marks, first)
+
+    def test_smooth_resize_preserves_color_and_undo(self) -> None:
+        drawing = Drawing((200, 150))
+        drawing.start((20, 20), "#ff0000", 5)
+        drawing.move((45, 45))
+        drawing.finish()
+        original = drawing.marks.copy()
+        drawing.select((27, 27))
+        drawing.finish()
+        drawing.select((48, 48), "se")
+        drawing.move((108, 108))
+        drawing.finish()
+        enlarged = drawing.marks.copy()
+        self.assertTrue(any(enlarged.getchannel("A").histogram()[1:255]))
+        self.assertEqual(enlarged.getpixel((60, 60)), (255, 0, 0, 255))
+        self.assertTrue(drawing.undo())
+        self.assertEqual(drawing.marks, original)
+        self.assertTrue(drawing.redo())
+        self.assertEqual(drawing.marks, enlarged)
+
+    def test_restore_with_different_plot_margins(self) -> None:
+        drawing = Drawing((400, 300), (100, 50, 300, 250))
+        drawing.start((150, 200), "blue", 4)
+        drawing.finish()
+        drawing.start((20, 20), "red", 4)
+        drawing.finish()
+        drawing.undo()
+        restored = Drawing((800, 500), (160, 50, 760, 450), drawing.snapshot())
+        self.assertEqual(restored.marks.getbbox(), (304, 346, 316, 354))
+        self.assertTrue(restored.redo())
+        self.assertEqual(restored.marks.getpixel((32, 20)), (255, 0, 0, 255))
 
     def test_resize_during_stroke(self):
         for thickness in (8, 8.5):
@@ -104,12 +156,14 @@ class DrawWindowTests(unittest.TestCase):
         for size in ("1000x650", "1438x861"):
             self.window.geometry(size)
             self.window.update()
-            self.assertEqual(list(self.controls.buttons), ["pointer", "pencil", "palette"])
+            self.assertEqual(
+                list(self.controls.buttons), ["pointer", "pencil", "eraser", "palette"]
+            )
             self.assertEqual(self.controls.pack_slaves(), list(self.controls.buttons.values()))
             toolbar = self.app.toolbar
             self.assertEqual(
                 [item for item in toolbar.pack_slaves() if isinstance(item, ActionButton)],
-                [toolbar.save_button, self.controls.undo],
+                [toolbar.save_button, self.controls.undo, self.controls.redo, self.controls.delete],
             )
             self.assertEqual(self.controls.winfo_width(), 64)
             self.assertEqual(
@@ -163,7 +217,7 @@ class DrawWindowTests(unittest.TestCase):
         tooltip = self.controls.tooltip
         for tool, button, caption in (
             ("palette", self.app.palette.button, "Палитра графика"),
-            ("pencil", self.controls.size_button, "Толщина карандаша"),
+            ("pencil", self.controls.size_button, "Толщина инструмента"),
         ):
             with self.subTest(tool=tool):
                 self.click_tool(tool)
@@ -539,12 +593,12 @@ class DrawWindowTests(unittest.TestCase):
             self.skipTest("Требуется Tk Aqua")
         from AppKit import NSApplication
 
-        def visible_windows():
-            return {
-                window.windowNumber()
-                for window in NSApplication.sharedApplication().windows()
-                if window.isVisible()
-            }
+        def panel_visible() -> bool:
+            """Проверяем именно панель толщины среди собственных окон AppKit."""
+            return any(
+                panel.isVisible() and panel.title() == button.popup.title()
+                for panel in NSApplication.sharedApplication().windows()
+            )
 
         self.window.focus_force()
         self.window.update()
@@ -552,18 +606,23 @@ class DrawWindowTests(unittest.TestCase):
         slider = button.control.slider
         for position in (10, 140, 50, 90) * 3:
             self.click_tool("pencil")
-            previous = visible_windows()
+            self.assertFalse(panel_visible())
             self.click(button)
-            opened = visible_windows() - previous
-            self.assertTrue(opened)
+            # Уведомление AppKit иногда поступает после первого цикла событий Tk.
+            deadline = monotonic() + 1
+            while not panel_visible() and monotonic() < deadline:
+                self.window.after(10, self.window.quit)
+                self.window.mainloop()
+            self.assertTrue(panel_visible())
+            self.assertTrue(slider.winfo_ismapped())
             slider.event_generate("<ButtonPress-1>", x=75, y=16)
             slider.event_generate("<B1-Motion>", x=position, y=16)
             self.window.update()
             slider.event_generate("<ButtonRelease-1>", x=position, y=16)
             self.window.update()
-            self.assertTrue(opened.isdisjoint(visible_windows()))
+            self.assertFalse(panel_visible())
             self.click_tool("pointer")
-            self.assertTrue(opened.isdisjoint(visible_windows()))
+            self.assertFalse(panel_visible())
 
     def test_thickness_click_and_outside(self):
         self.click_tool("pencil")
@@ -801,3 +860,189 @@ class DrawWindowTests(unittest.TestCase):
             self.assertEqual(self.app.tool, "pointer")
             self.assertFalse(self.app.drawing.can_undo)
             self.assertIsNone(self.app.drawing.marks.getbbox())
+
+    def assert_export(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "drawing.png"
+            with patch("services.image_export.graph_path", return_value=path):
+                self.app.save_graph()
+            with Image.open(path) as saved:
+                self.assertEqual(saved.tobytes(), self.canvas.current_image.tobytes())
+                self.assertEqual(saved.tobytes(), self.app.composite().tobytes())
+
+    def drag_between(self, start, end):
+        self.canvas.event_generate("<ButtonPress-1>", x=start[0], y=start[1])
+        self.canvas.event_generate("<B1-Motion>", x=end[0], y=end[1])
+        self.canvas.event_generate("<ButtonRelease-1>", x=end[0], y=end[1])
+
+    def test_edit_clears_previous_export_status(self) -> None:
+        self.click_tool("pencil")
+        self.stroke(30)
+        self.assert_export()
+        self.assertIn("drawing.png", self.app.toolbar.status["text"])
+        self.stroke(60)
+        self.assertEqual(self.app.toolbar.status["text"], "")
+        self.assert_export()
+        self.app.undo()
+        self.assertEqual(self.app.toolbar.status["text"], "")
+
+    def test_edit_selected_stroke(self):
+        self.click_tool("pencil")
+        self.stroke(30)
+        self.stroke(70)
+        self.click_tool("pointer")
+        drawing = self.app.drawing
+        neighbor = drawing.strokes[1]
+        self.drag_between((60, 30), (80, 45))
+        self.assertEqual(drawing.selection, (56, 41, 124, 49))
+        self.assertEqual(len(self.canvas.find_withtag("selection")), 5)
+        self.assert_export()
+        corner = self.app.handles["se"]
+        self.drag_between(corner, (corner[0] + 15, corner[1] + 10))
+        self.assertEqual(drawing.selection, (56, 41, 139, 59))
+        self.assertIs(drawing.strokes[1], neighbor)
+        self.assert_export()
+        edited = self.canvas.current_image.copy()
+        self.drag_between((200, 110), (200, 110))
+        self.assertIsNone(drawing.selection)
+        self.app.delete()
+        self.assertEqual(edited, self.canvas.current_image)
+        self.drag_between((75, 48), (75, 48))
+        self.click(self.controls.delete)
+        self.assertEqual(drawing.strokes, (neighbor,))
+        self.assert_export()
+        self.click(self.controls.undo)
+        self.assertEqual(edited, self.canvas.current_image)
+        self.assertFalse(drawing.can_undo)
+        self.assert_export()
+        self.click(self.controls.redo)
+        self.assertEqual(drawing.strokes, (neighbor,))
+        self.assert_export()
+
+    def test_eraser_outline_matches_mask_and_stays_out_of_png(self) -> None:
+        """Сверяем свободное поле внутри контура с фактической маской ластика."""
+        self.click_tool("eraser")
+        outline = self.app.eraser_outline
+        halo = self.app.eraser_halo
+        self.assertEqual(str(self.canvas["cursor"]), "none")
+        for size in (1, 7, 8, 16):
+            with self.subTest(size=size):
+                self.controls.width_control.set_value(size)
+                self.canvas.event_generate("<Motion>", x=60, y=40)
+                self.assertEqual(self.canvas.itemcget(outline, "state"), "normal")
+                self.assertEqual(self.canvas.itemcget(halo, "state"), "normal")
+                left, top, right, bottom = self.canvas.coords(outline)
+                self.assertEqual((right - left - 1, bottom - top - 1), (size, size))
+                self.canvas.event_generate("<ButtonPress-1>", x=60, y=40)
+                self.assertEqual(
+                    self.app.drawing.mask.getbbox(), (left + 1, top + 1, right, bottom)
+                )
+                self.canvas.event_generate("<B1-Motion>", x=80, y=40)
+                self.assertEqual(self.canvas.coords(outline), [left + 20, top, right + 20, bottom])
+                self.canvas.event_generate("<ButtonRelease-1>", x=80, y=40)
+        self.assert_export()
+        self.assertFalse(self.app.drawing.can_undo)
+        self.canvas.event_generate("<Leave>")
+        self.assertEqual(self.canvas.itemcget(outline, "state"), "hidden")
+        self.canvas.event_generate("<Motion>", x=0, y=0)
+        self.assertEqual(self.canvas.itemcget(outline, "state"), "normal")
+        self.click_tool("pencil")
+        for item in (outline, halo):
+            self.assertEqual(self.canvas.itemcget(item, "state"), "hidden")
+
+    def test_independent_tool_sizes(self) -> None:
+        self.click_tool("pencil")
+        self.controls.width_control.set_value(3)
+        self.click_tool("eraser")
+        self.assertEqual(self.controls.thickness, 8)
+        self.controls.width_control.set_value(16)
+        self.click_tool("palette")
+        self.click_tool("pencil")
+        self.assertEqual(self.controls.thickness, 3)
+        self.stroke(30)
+        self.assertEqual(self.app.drawing.marks.getbbox(), (39, 29, 102, 32))
+        self.click_tool("pointer")
+        self.click_tool("eraser")
+        self.assertEqual(self.controls.thickness, 16)
+        self.drag_between((70, 30), (70, 30))
+        self.assertEqual(self.app.drawing.marks.getpixel((77, 30))[3], 0)
+        self.assertEqual(self.app.drawing.marks.getpixel((78, 30))[3], 255)
+
+    def test_restore_annotations_per_axis_pair(self) -> None:
+        self.click_tool("pencil")
+        self.stroke(30)
+        first = self.canvas.current_image.copy()
+        self.app.select_axis("X", "discount")
+        self.assertIsNone(self.app.drawing.marks.getbbox())
+        self.click_tool("pencil")
+        self.stroke(50)
+        second = self.canvas.current_image.copy()
+        self.app.undo()
+        self.app.select_axis("X", "order_quantity")
+        self.assertEqual(self.canvas.current_image, first)
+        self.assertFalse(self.app.drawing.can_redo)
+        self.assert_export()
+        self.app.undo()
+        self.assertIsNone(self.app.drawing.marks.getbbox())
+        self.app.select_axis("X", "discount")
+        self.app.redo()
+        self.assertEqual(self.canvas.current_image, second)
+        self.app.select_axis("Y", "discount")
+        self.assertIsNone(self.app.drawing.marks.getbbox())
+        self.app.select_axis("Y", "sales")
+        self.assertEqual(self.canvas.current_image, second)
+
+    def test_eraser_crossing(self):
+        background = self.app.background.copy()
+        self.click_tool("pencil")
+        self.stroke(30)
+        self.drag_between((70, 10), (70, 75))
+        before = self.canvas.current_image.copy()
+        self.click_tool("eraser")
+        self.stroke(100)
+        self.assertEqual(self.canvas.current_image, before)
+        self.drag_between((70, 30), (70, 30))
+        drawing = self.app.drawing
+        self.assertEqual(drawing.marks.getpixel((70, 30))[3], 0)
+        self.assertEqual(drawing.marks.getpixel((45, 30))[3], 255)
+        self.assertEqual(drawing.marks.getpixel((70, 55))[3], 255)
+        self.assertEqual(self.app.background, background)
+        self.assert_export()
+        self.app.undo()
+        self.assertEqual(before, self.canvas.current_image)
+        self.stroke(100)
+        self.assertTrue(drawing.can_redo)
+        self.app.redo()
+        self.assertEqual(drawing.marks.getpixel((70, 30))[3], 0)
+
+    def test_redo_keys_and_branch(self):
+        self.window.focus_force()
+        self.window.update()
+        self.click_tool("pencil")
+        self.app.redo()
+        self.stroke(30)
+        first = self.canvas.current_image.copy()
+        self.stroke(65)
+        second = self.canvas.current_image.copy()
+        shortcuts = ["<Control-y>", "<Control-Shift-Z>"]
+        if self.window.tk.call("tk", "windowingsystem") == "aqua":
+            shortcuts.append("<Command-Shift-Z>")
+        for shortcut in shortcuts:
+            with self.subTest(shortcut=shortcut):
+                self.app.undo()
+                self.assertEqual(first, self.canvas.current_image)
+                self.canvas.event_generate(shortcut)
+                self.window.update()
+                self.assertEqual(second, self.canvas.current_image)
+        self.app.undo()
+        self.canvas.event_generate("<ButtonPress-1>", x=45, y=90)
+        active = self.canvas.current_image.copy()
+        self.assertEqual(str(self.controls.redo["state"]), "disabled")
+        self.app.redo()
+        self.app.undo()
+        self.assertEqual(self.canvas.current_image, active)
+        self.canvas.event_generate("<ButtonRelease-1>", x=45, y=90)
+        self.assertFalse(self.app.drawing.can_redo)
+        self.app.undo()
+        self.assertEqual(first, self.canvas.current_image)
+        self.assertFalse(self.app.drawing.can_undo)

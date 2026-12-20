@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import dataset
+
 PROJECT_DIRECTORY = Path(__file__).resolve().parents[1]
 
 
@@ -117,6 +119,22 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Таблица признаков: (1, 10)", result.stdout.decode())
         self.assertIn("extra", result.stdout.decode())
+
+    def test_strict_dates_and_null_bytes(self) -> None:
+        for record in (order(date="2025-2-2"), order(customer="A\x00B"), order(sales="5\x00bad")):
+            with self.subTest(record=record):
+                self.data_file.write_text(HEADER + "\n" + record, encoding="utf-8")
+                with self.assertRaisesRegex(dataset.DatasetError, "Строка 2"):
+                    dataset.load_dataset(self.data_file)
+
+    def test_statistics_ignore_missing_values(self) -> None:
+        records = order("A", "2") + order("B", "") + order("A", "4")
+        self.data_file.write_text(HEADER + "\n" + records, encoding="utf-8")
+        table = dataset.load_dataset(self.data_file)
+        self.assertEqual(table.sales.isna().sum(), 1)
+        report = dataset.build_report(table)
+        self.assertIn("sales\t3.00\t3.00\t1.41", report)
+        self.assertRegex(report, r"(?m)^A\s+2$")
 
     def test_invalid_date(self):
         result = self.run_module(HEADER + "\n" + order(date="2026-02-30"))

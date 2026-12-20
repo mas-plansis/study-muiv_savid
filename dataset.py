@@ -15,7 +15,8 @@ class DatasetError(ValueError):
     """Сообщение о структуре или содержимом таблицы для пользователя."""
 
 
-def describe_load_error(error):
+def describe_load_error(error: Exception) -> str:
+    """Объясняем ошибку загрузки без вывода содержимого строк."""
     match error:
         case DatasetError():
             return str(error)
@@ -39,7 +40,9 @@ def _convert_column(column: pandas.Series) -> pandas.Series | None:
         numeric_values = pandas.to_numeric(column, errors="coerce")
         return numeric_values.mask(numeric_values.isin([float("inf"), float("-inf")]))
     if column.name in schema.DATE_COLUMNS:
-        return pandas.to_datetime(column, format=schema.DATE_FORMAT, errors="coerce")
+        # Парсер дат принимает и однозначные день и месяц. Сверяем запись с форматом CSV.
+        dates = pandas.to_datetime(column, format=schema.DATE_FORMAT, errors="coerce")
+        return dates.where(column.eq(dates.dt.strftime(schema.DATE_FORMAT)))
     return None
 
 
@@ -73,12 +76,16 @@ def _inspect_csv(path: Path) -> tuple[bool, list[int]]:
     with path.open(encoding=config.DATA_ENCODING, newline="") as csv_file:
         csv_reader = csv.reader(csv_file, strict=True)
         csv_header = next(csv_reader, [])
+        if any("\x00" in name for name in csv_header):
+            raise DatasetError("Недопустимый нулевой символ в заголовке CSV")
         has_index = _validate_header(csv_header)
         record_start_lines = []
         start_line = csv_reader.line_num + 1
         for csv_row in csv_reader:
             if len(csv_row) != len(csv_header):
                 raise DatasetError(f"Строка {start_line}: неверное число полей")
+            if any("\x00" in value for value in csv_row):
+                raise DatasetError(f"Строка {start_line}: недопустимый нулевой символ")
             record_start_lines.append(start_line)
             start_line = csv_reader.line_num + 1
     return has_index, record_start_lines
@@ -213,7 +220,7 @@ def main() -> None:
     print(report, end="")
 
 
-def refresh_dataset():
+def refresh_dataset() -> None:
     """Обновляем таблицу и сохраняем причину ошибки для окна приложения."""
     global df, load_error
     try:

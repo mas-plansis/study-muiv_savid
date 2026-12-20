@@ -1,3 +1,3 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-  <path d="M12 2V15 M6.5 9.5L12 15L17.5 9.5 M3 14V19Q3 21 5 21H19Q21 21 21 19V14" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="323 51 24 24">
+  <path d="M335 53V66M329 61L335 67L341 61M326 65V71H344V65" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="#FFFFFF" />
 </svg>

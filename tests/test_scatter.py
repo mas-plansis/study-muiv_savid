@@ -26,6 +26,12 @@ from styles import layout, theme
 
 
 class TickTests(unittest.TestCase):
+    def test_repeated_pairs_remain_aligned(self) -> None:
+        table = pandas.DataFrame({"first": [1, None, 1, 2, 3], "second": [5, 8, 5, None, 9]})
+        horizontal, vertical = scatter.prepare_pairs(table, "first", "second")
+        self.assertEqual(list(zip(horizontal, vertical, strict=True)), [(1, 5), (1, 5), (3, 9)])
+        self.assertEqual(horizontal.index.tolist(), [0, 2, 4])
+
     def test_small_ticks(self):
         for value in (4e-8, -4e-8, 1.25e-10, 1e-6, 0.0, -0.0):
             label = scatter.format_tick(value, 0)
@@ -138,8 +144,8 @@ class ScatterTests(unittest.TestCase):
             self.assertAlmostEqual(height, 43, delta=1)
             left, top, width, height = bounds(vertical)
             self.assertEqual((left, width), (9, 268))
-            self.assertAlmostEqual(top, 99 + index * 527 / 9, delta=1)
-            self.assertAlmostEqual(height, 53, delta=1)
+            self.assertEqual(top, 99 + index * 49)
+            self.assertEqual(height, horizontal.winfo_height())
             for button in (horizontal, vertical):
                 self.assertEqual(button["cursor"], "arrow")
                 self.assertEqual(
@@ -396,6 +402,16 @@ class PrimaryVisualizationTests(unittest.TestCase):
         for selector in (app.horizontal_selector, app.vertical_selector):
             self.assertEqual(list(selector.buttons), columns)
         self.assertEqual(len(app.horizontal_selector.dividers), 3)
+        window.geometry("1000x650")
+        window.update()
+        for name, button in app.horizontal_selector.buttons.items():
+            app.horizontal_selector.select(name)
+            items = button.find_all()
+            self.assertGreaterEqual(button.winfo_width(), 160)
+            self.assertLess(button.bbox(items[2])[2], button.bbox(items[3])[0])
+        app.horizontal_selector.select("order_quantity")
+        window.geometry("1438x861")
+        window.update()
         self.assertEqual(app.canvas.current_image.size, (1105, 552))
         app.select_axis("Y", "order_quantity")
         expected = scatter.render_chart(app.table, "order_quantity", "order_quantity", 1105, 552)
