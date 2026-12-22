@@ -13,16 +13,19 @@ class Tray:
         self.icon = None
         self.restore_requested = Event()
         self.timer = None
-        self.window.bind("<Unmap>", self.on_unmap, add="+")
         self.window.bind("<Map>", self.on_map, add="+")
         self.window.bind("<Destroy>", self.on_map, add="+")
         if self.platform == "aqua":
-            from AppKit import NSApplication, NSImage
+            window.createcommand("::tk::mac::ReopenApplication", self.restore)
+            try:
+                from AppKit import NSApplication, NSImage
+            except ImportError:
+                return
 
             self.application = NSApplication.sharedApplication()
             self.logo = NSImage.alloc().initWithContentsOfFile_(str(config.LOGO_FILE))
             self.application.setApplicationIconImage_(self.logo)
-            window.createcommand("::tk::mac::ReopenApplication", self.restore)
+        self.window.bind("<Unmap>", self.on_unmap, add="+")
 
     def on_unmap(self, event):
         if event.widget is self.window and self.timer is None:
@@ -55,9 +58,13 @@ class Tray:
         self.check_restore()
 
     def show_desktop_icon(self):
-        import pystray
+        try:
+            import pystray
+            from resvg_py import svg_to_bytes
+        except ImportError:
+            # При отсутствии трея окно доступно через панель задач.
+            return
         from PIL import Image
-        from resvg_py import svg_to_bytes
 
         drawing = svg_to_bytes(svg_path=str(config.LOGO_FILE), width=64, skip_system_fonts=True)
         image = Image.open(BytesIO(drawing)).convert("RGBA")

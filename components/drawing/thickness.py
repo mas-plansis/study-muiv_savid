@@ -215,15 +215,20 @@ class ThicknessSelector(ActionButton):
         restore_focus = self.focus_get() in (self.control.entry, self.control.slider)
         self.popup.withdraw()
         if self.tk.call("tk", "windowingsystem") == "aqua":
-            # При быстром клике Tk уже сообщает withdrawn, а AppKit ещё показывает панель.
-            from AppKit import NSApplication
-
-            for panel in NSApplication.sharedApplication().windows():
-                if panel.title() == self.popup.title() and panel.isVisible():
-                    panel.orderOut_(None)
+            self.hide_mac_panel()
         self.coords("arrow", 119, 14, 125, 20, 131, 14)
         if restore_focus:
             self.focus_set()
+
+    def hide_mac_panel(self) -> None:
+        """Скрываем панель, если AppKit ещё показывает её после withdraw."""
+        try:
+            from AppKit import NSApplication
+        except ImportError:
+            return
+        for panel in NSApplication.sharedApplication().windows():
+            if panel.title() == self.popup.title() and panel.isVisible():
+                panel.orderOut_(None)
 
     def outside(self, event):
         if event.widget is not self:

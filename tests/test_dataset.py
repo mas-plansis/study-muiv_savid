@@ -27,15 +27,15 @@ class DatasetTests(unittest.TestCase):
         temporary_directory = TemporaryDirectory()
         self.addCleanup(temporary_directory.cleanup)
         self.directory = Path(temporary_directory.name)
-        for file_name in ("dataset.py", "config.py", "schema.py"):
+        for file_name in ("dataset.py", "datatest.py", "config.py", "schema.py"):
             shutil.copy(PROJECT_DIRECTORY / file_name, self.directory)
         self.data_file = self.directory / "dataset.csv"
         self.report_file = self.directory / "output" / "report.txt"
 
-    def run_module(self, csv_text):
+    def run_module(self, csv_text, script="dataset.py"):
         self.data_file.write_text(csv_text, encoding="utf-8")
         return subprocess.run(
-            [sys.executable, "-X", "utf8", "-B", "dataset.py"],
+            [sys.executable, "-X", "utf8", "-B", script],
             cwd=self.directory,
             capture_output=True,
             check=False,
@@ -53,6 +53,39 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual(result.stdout, b"")
         self.assertFalse(self.report_file.parent.exists())
         self.assertFalse((self.directory / "report.txt").exists())
+
+    def test_datatest_import(self):
+        self.data_file.write_text(HEADER + "\n" + order(), encoding="utf-8")
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                "-c",
+                (
+                    "import datatest, dataset; assert datatest.df.shape == (1, 9); "
+                    "assert datatest.df is dataset.df; dataset.refresh_dataset(); "
+                    "assert datatest.df is dataset.df"
+                ),
+            ],
+            cwd=self.directory,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, b"")
+        self.assertEqual(result.stderr, b"")
+        self.assertFalse(self.report_file.parent.exists())
+
+    def test_datatest_report(self):
+        csv_text = HEADER + "\n" + order()
+        original = self.run_module(csv_text)
+        self.assertEqual(original.returncode, 0, original.stderr)
+        expected = self.report_file.read_bytes()
+        self.report_file.unlink()
+        alternate = self.run_module(csv_text, "datatest.py")
+        self.assertEqual(alternate.returncode, 0, alternate.stderr)
+        self.assertEqual(alternate.stdout, original.stdout)
+        self.assertEqual(self.report_file.read_bytes(), expected)
 
     def test_failed_write_preserves_report(self):
         self.data_file.write_text(HEADER + "\n" + order(), encoding="utf-8")

@@ -40,6 +40,8 @@ python -m tkinter
 
 Последняя команда открывает тестовое окно Tk. Закройте его после проверки.
 
+Для запуска из архива перейдите в каталог с `dataset.py` и установите зависимости командой `python -m pip install -r requirements.txt`. Сохраните структуру каталога `assets`. Если в Tk 8.6 недоступен resvg-py, программа использует значки из `assets/png`. Без PyObjC на macOS или pystray на других платформах дополнительный значок в системной панели не создаётся.
+
 Если в виртуальном окружении отсутствует `_tkinter`, проверьте, что выбранная сборка Python включает Tk. В macOS при использовании Homebrew пакет `python-tk` должен соответствовать версии Python. Для проекта подойдёт Python 3.13.7 со встроенной поддержкой Tk.
 
 Вместо первой команды можно выполнить `make install`. Файл [requirements-dev.txt](requirements-dev.txt) включает зависимости приложения из [requirements.txt](requirements.txt) и Ruff.
@@ -49,6 +51,7 @@ python -m tkinter
 | Файлы и каталоги | Назначение |
 | --- | --- |
 | [dataset.py](dataset.py) | Загрузка CSV и формирование отчёта |
+| [datatest.py](datatest.py) | Запуск того же модуля под вторым именем из задания 1 |
 | [data_scatter.py](data_scatter.py), [data_visual.py](data_visual.py) | Базовое окно с точечным графиком и его расширение с автоматическим выбором диаграммы |
 | [data_draw.py](data_draw.py) | Рисование поверх графиков и экспорт с пометками |
 | [charts/](charts/) | Построение и оформление графиков |
@@ -88,10 +91,12 @@ make run
 
 | Команда | Без Make |
 | --- | --- |
-| `make run dataset` | `python dataset.py` |
+| `make run dataset` | `python dataset.py` или `python datatest.py` |
 | `make run scatter` | `python data_scatter.py` |
 | `make run visual` | `python data_visual.py` |
 | `make run draw` | `python data_draw.py` |
+
+Если на круговой диаграмме видна только часть легенды, нажмите «Все категории» справа от заголовка оси X. В открывшемся списке указаны числа записей для каждой категории.
 
 ### Выходные файлы
 
