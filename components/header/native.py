@@ -148,13 +148,16 @@ def toggle_maximize(window):
 
 def start_mac_drag(window):
     """Передаём перетаскивание исходному окну AppKit в текущей конфигурации дисплеев."""
-    from AppKit import (
-        NSApplication,
-        NSEvent,
-        NSEventTypeLeftMouseDown,
-        NSMainMenuWindowLevel,
-        NSScreen,
-    )
+    try:
+        from AppKit import (
+            NSApplication,
+            NSEvent,
+            NSEventTypeLeftMouseDown,
+            NSMainMenuWindowLevel,
+            NSScreen,
+        )
+    except ImportError:
+        return False
 
     event = NSApplication.sharedApplication().currentEvent()
     if event is None or event.type() != NSEventTypeLeftMouseDown:

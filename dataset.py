@@ -232,9 +232,8 @@ def refresh_dataset() -> None:
         load_error = None
 
 
-refresh_dataset()
-
-if __name__ == "__main__":
+def run() -> None:
+    """Обрабатываем ошибки при запуске любого из двух файлов."""
     if load_error is not None:
         raise SystemExit(f"{config.DATA_FILE.name}: {load_error}")
     try:
@@ -243,3 +242,9 @@ if __name__ == "__main__":
         raise SystemExit(
             "Не удалось вывести отчёт. Проверьте права на запись и кодировку терминала."
         ) from error
+
+
+refresh_dataset()
+
+if __name__ == "__main__":
+    run()

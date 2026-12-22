@@ -86,6 +86,22 @@ def draw_boxes(ax, pairs, colors, height):
     return ""
 
 
+def category_counts(data: pd.Series) -> pd.Series:
+    """Сохраняем один порядок категорий для секторов, легенды и столбцов."""
+    counts = data.value_counts()
+    return counts[counts > 0]
+
+
+def category_colors(palette: str, count: int) -> np.ndarray:
+    """Выбираем те же оттенки для диаграммы и полного списка."""
+    return colormaps[palette](np.linspace(0.25, 0.95, count))
+
+
+def legend_limit(height: int) -> int:
+    """Ограничиваем высоту легенды на самом графике."""
+    return max(3, (height - 130) // 23)
+
+
 def draw_pie(ax, counts, colors, height):
     if len(counts) >= COLLECTION_THRESHOLD:
         angles = 90 - np.r_[0, counts.to_numpy().cumsum()] * 360.0 / counts.sum()
@@ -102,7 +118,7 @@ def draw_pie(ax, counts, colors, height):
         ax.set_axis_off()
     else:
         wedges, _ = ax.pie(counts.to_numpy(), colors=colors, startangle=90, counterclock=False)
-    limit = max(3, (height - 130) // 23)
+    limit = legend_limit(height)
     labels = [
         f"{category_label(category)}  ·  {count}" for category, count in counts.iloc[:limit].items()
     ]
@@ -166,11 +182,12 @@ def render_chart(table, x_axis, y_axis, kind, palette, width, height):
             _, _, patches = ax.hist(data.to_numpy(), bins=10)
             for patch, color in zip(patches, cmap(np.linspace(0.15, 0.95, 10)), strict=True):
                 patch.set_facecolor(color)
+            ax.bar_label(patches, fmt="%.0f", padding=2, fontsize=9, color="#232528")
+            ax.margins(y=0.25)
             note = "10 равных интервалов"
         case "pie" | "bar":
-            counts = data.value_counts()
-            counts = counts[counts > 0]
-            colors = cmap(np.linspace(0.25, 0.95, len(counts)))
+            counts = category_counts(data)
+            colors = category_colors(palette, len(counts))
             if kind == "pie":
                 note = draw_pie(ax, counts, colors, height)
             else:

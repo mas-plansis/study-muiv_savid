@@ -1,5 +1,6 @@
 """Проверяем карандаш, отмену и содержимое сохранённого графика."""
 
+import sys
 import tkinter
 import unittest
 from pathlib import Path
@@ -17,6 +18,32 @@ from components.drawing.thickness import ThicknessControl
 from data_draw import DrawApp
 from services.drawing import Drawing
 from styles import theme
+
+
+class BasicEnvironmentTests(unittest.TestCase):
+    """Проверяем работу без дополнительных системных библиотек."""
+
+    def test_start_without_optional_modules(self) -> None:
+        """Запускаем редактор с готовыми PNG и обычным управлением Tk."""
+        missing = dict.fromkeys(("AppKit", "Foundation", "pystray", "resvg_py"))
+        with (
+            patch.dict(sys.modules, missing),
+            patch("components.common.svg_to_bytes", None),
+            patch("tkinter.TkVersion", 8.6),
+        ):
+            root = tkinter.Tk()
+            errors = []
+            root.report_callback_exception = lambda kind, error, trace: errors.append(error)
+            try:
+                app = DrawApp(root, dataset.df)
+                root.update()
+                self.assertIsNotNone(app.background)
+                app.select_tool("pencil")
+                app.tray.show_desktop_icon()
+                self.assertIsNone(app.tray.icon)
+                self.assertFalse(errors, errors)
+            finally:
+                root.destroy()
 
 
 class DrawingTests(unittest.TestCase):

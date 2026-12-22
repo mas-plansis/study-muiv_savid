@@ -117,7 +117,9 @@ class ChartTests(unittest.TestCase):
 
             bars = plot("group", "amount").patches
             self.assertEqual([bar.get_height() for bar in bars], [3, 3])
-            hist = plot("amount", "amount").patches
+            histogram = plot("amount", "amount")
+            hist = histogram.patches
+            self.assertEqual([label.get_text() for label in histogram.texts], list("1111000001"))
             self.assertEqual(len(hist), 10)
             np.testing.assert_allclose([bar.get_width() for bar in hist], 1)
             self.assertEqual(sum(bar.get_height() for bar in hist), 5)
@@ -243,6 +245,34 @@ class VisualTests(unittest.TestCase):
 
     def tearDown(self):
         self.assertEqual(self.errors, [])
+
+    def test_full_legend(self) -> None:
+        """Проверяем последнюю категорию за пределами видимой части списка."""
+        self.app.select_axis("X", "customer")
+        self.app.select_axis("Y", "customer")
+        self.root.update()
+        button = self.app.legend_button
+        self.assertTrue(button.winfo_ismapped())
+        self.assertIs(
+            self.root.winfo_containing(button.winfo_rootx() + 8, button.winfo_rooty() + 8), button
+        )
+        button.invoke()
+        self.root.update()
+        dialog = self.root.grab_current()
+        self.assertIsInstance(dialog, tkinter.Toplevel)
+        rows = next(child for child in dialog.winfo_children() if isinstance(child, tkinter.Text))
+        counts = dataset.df["customer"].value_counts()
+        lines = rows.get("1.0", "end").strip().splitlines()
+        self.assertEqual(len(lines), len(counts))
+        self.assertTrue(lines[-1].endswith(f"{counts.index[-1]}  ·  {counts.iloc[-1]}"))
+        rows.yview_moveto(1)
+        self.root.update()
+        self.assertAlmostEqual(rows.yview()[1], 1)
+        dialog.destroy()
+        self.app.select_axis("X", "product_category")
+        self.app.select_axis("Y", "product_category")
+        self.root.update()
+        self.assertFalse(button.winfo_ismapped())
 
     def test_axes_and_menu(self):
         self.root.geometry("1000x650")

@@ -1,10 +1,10 @@
 """Обрабатываем состояния кнопки и действия пользователя."""
 
-import re
 import tkinter
 
-import config
-from components.common import svg_image
+from PIL import Image, ImageDraw
+
+from components.common import load_icon, needs_png, png_image, svg_image
 from styles import theme
 
 from .styles import ButtonStyle
@@ -16,6 +16,12 @@ def rounded_background(canvas, color, outline, radius):
     height = canvas.winfo_height()
     if width < 2 or height < 2:
         return None
+    if needs_png():
+        image = Image.new("RGBA", (width, height))
+        ImageDraw.Draw(image).rounded_rectangle(
+            (0, 0, width - 1, height - 1), radius, fill=color, outline=outline
+        )
+        return png_image(canvas, image)
     corner = max(0, radius - 0.5)
     drawing = (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">'
@@ -59,10 +65,8 @@ class ActionButton(tkinter.Canvas):
 
     def add_icon(self, name, center_x, center_y):
         """Готовим обычный и серый варианты одного значка для состояний кнопки."""
-        source = (config.ICON_DIRECTORY / f"{name}.svg").read_text(encoding="utf-8")
-        self.icon = svg_image(self, source)
-        muted = re.sub(r"#[0-9a-fA-F]{6}\b", self.style.disabled_text, source)
-        self.disabled_icon = svg_image(self, muted)
+        self.icon = load_icon(self, name)
+        self.disabled_icon = load_icon(self, name, self.style.disabled_text)
         self.create_image(
             center_x, center_y, image=self.icon, disabledimage=self.disabled_icon, tags="icon"
         )
